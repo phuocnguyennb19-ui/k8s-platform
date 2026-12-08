@@ -1,8 +1,0 @@
-# report-cron on the temp cluster: busybox job. dev.yaml keeps the CronJob suspended;
-# scenario c runs it with kubectl create job --from=cronjob/report-cron-nightly.
-image:
-  repository: busybox
-  tag: "1.37.0"
-cronJobs:
-  nightly:
-    command: ["sh", "-c", "echo report-ok"]

@@ -1,8 +1,0 @@
-f7adf54bd5a2df5acf1fdd52a12f9d67199c1cc7f2cfe8b8cf5496d6833ca667  ./k8s-cluster-infra/README.md
-87b5ce6f448ded80b636c932d0502518470f4fac4303da668c4d8cb7ceaa1212  ./k8s-cluster-infra/helmfile.yaml.gotmpl
-dec0c27124fc43fb942890760e6cb4c3b73f37da0ac47cad61b853c1c360653e  ./k8s-cluster-infra/rbac/dev.yaml
-0bb2de309bfefa68482c54c87f7f9f6eaae0c6b081e6f8fb6305890820cd29c0  ./k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl
-85f98de8b7722cbdaf79acaaccaafd078353e17e316b4358e47bce7e8fb4c70e  ./k8s-cluster-infra/rbac/prod.yaml
-15750305545ae7bfb409fe62bfa28c2b44cd5461046a3505b60a38fee54e9ff3  ./k8s-cluster-infra/rbac/staging.yaml
-226a2889c3c94fd5d4259bcd5930ab9bffb3b3d6432e1f72738bea6e86d5d619  ./k8s-platform/scripts/helmfile-deploy.sh
-f3945f1c074a18ada44caa0709d9ab3a3ad4df6450f65e23de46d05858ed5f82  ./k8s-platform/scripts/validate-repo.sh

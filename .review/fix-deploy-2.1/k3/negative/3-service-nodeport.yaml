@@ -1,8 +1,0 @@
-# K3 negative case 3: Service NodePort in app namespace (expect: VAP kp-service-exposure, Deny).
-apiVersion: v1
-kind: Service
-metadata: {name: neg-nodeport, namespace: kp-test}
-spec:
-  type: NodePort
-  selector: {app: neg}
-  ports: [{port: 80, targetPort: 8080}]

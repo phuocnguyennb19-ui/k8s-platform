@@ -1,4 +1,0 @@
-namespaceOverride: needy-ns
-image:
-  repository: example/needy-svc
-  tag: "1.0.0"

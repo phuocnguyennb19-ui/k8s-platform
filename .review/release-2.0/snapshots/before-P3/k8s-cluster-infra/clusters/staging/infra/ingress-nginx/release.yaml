@@ -1,8 +1,0 @@
-# Quyết định 2026-11-12 (AUDIT F-07a): GIỮ ingress-nginx tạm thời; upstream đã ngừng phát triển (SIG Network,
-# 11/2025) → không còn bản vá mới. Kế hoạch thay: k8s-platform/README.md → "ingress-nginx: rủi ro và kế hoạch thay".
-# Version pin cứng; kiểm tra tồn tại ngày 2026-11-11. Tương thích K8s 1.30: tự kiểm support matrix trước khi apply.
-chart: ingress-nginx/ingress-nginx
-chartVersion: 4.15.1
-namespace: ingress-nginx
-needs:
-  - monitoring/kube-prometheus-stack

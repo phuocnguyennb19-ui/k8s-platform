@@ -1,9 +1,0 @@
-# external-dns — phần riêng provider aws (chỉ nạp khi environments/staging.yaml có provider: aws). AUD-03, 2026-11-26.
-# Credential Route53 qua IRSA: ServiceAccount external-dns mang IAM role của cluster staging. Role (Terraform, ngoài repo này) cần:
-#   trust: OIDC provider của cluster, sub = system:serviceaccount:external-dns:external-dns, aud = sts.amazonaws.com
-#   quyền: route53:ChangeResourceRecordSets CHỈ trên hosted zone của staging.<base-domain>;
-#          route53:ListHostedZones, route53:ListResourceRecordSets, route53:ListTagsForResources (đọc).
-# Thiếu role thật → pod external-dns lỗi AccessDenied, không record DNS nào được tạo (gate placeholders bắt CHANGEME).
-serviceAccount:
-  annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::CHANGEME-aws-account-id:role/CHANGEME-external-dns-staging

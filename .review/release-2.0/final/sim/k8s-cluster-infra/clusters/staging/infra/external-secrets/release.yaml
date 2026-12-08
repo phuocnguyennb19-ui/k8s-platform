@@ -1,7 +1,0 @@
-# External Secrets Operator 2.x.
-# Version pin cứng; kiểm tra tồn tại ngày 2026-11-11. Tương thích K8s 1.30: tự kiểm support matrix trước khi apply.
-chart: oci://ghcr.io/external-secrets/charts/external-secrets
-chartVersion: 2.15.0
-namespace: external-secrets
-needs:
-  - monitoring/kube-prometheus-stack

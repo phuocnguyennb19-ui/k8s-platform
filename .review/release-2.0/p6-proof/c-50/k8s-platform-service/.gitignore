@@ -1,7 +1,0 @@
-# Validation/render output of k8s-platform scripts/validate-repo.sh
-.validate/
-# helm-secrets / SOPS decrypted temp files: never commit
-*.dec
-*.dec.yaml
-# OS / editor
-.DS_Store

@@ -1,5 +1,0 @@
-image:
-  repository: example/typo-svc
-  tag: "1.0.0"
-deployment:
-  replicaz: 2

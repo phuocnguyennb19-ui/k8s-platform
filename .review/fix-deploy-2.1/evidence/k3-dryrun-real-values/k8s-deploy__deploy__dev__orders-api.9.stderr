@@ -1,2 +1,0 @@
-error: resource mapping not found for name: "orders-api-secrets" namespace: "kp-test" from "STDIN": no matches for kind "SecretStore" in version "external-secrets.io/v1"
-ensure CRDs are installed first

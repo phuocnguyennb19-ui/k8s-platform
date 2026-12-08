@@ -1,3 +1,0 @@
-Error: execution error at (universal-app/templates/service.yaml:9:3): universal-app: Service f3-ga spec.trafficDistribution: PreferClose needs Kubernetes >= 1.33.0 (GA there; an older API server drops it silently unless its feature gate is on), but the target is v1.30.0. Render for the cluster's real version (helm --kube-version, helmfile kubeVersion) or, if the cluster enables the feature gate, add "trafficDistribution" to compatibility.allowBeforeGA
-
-Use --debug flag to render out invalid YAML

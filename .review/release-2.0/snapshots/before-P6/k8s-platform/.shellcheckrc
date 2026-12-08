@@ -1,8 +1,0 @@
-# ShellCheck configuration for scripts/ and providers/ (CI job `shellcheck` = scripts/verify.sh step `shellcheck`,
-# which runs `cd scripts && shellcheck -x -s bash ./*.sh ../providers/*/provider.sh`).
-#
-# Resolve `# shellcheck source=<file>` directives relative to the script's own directory, so the result is the same
-# whether ShellCheck runs from scripts/, from the repo root or from an editor hook (audit 2026-11-25, CI-02 / SC1091).
-#
-# No check is disabled here on purpose: suppressions live next to the code they cover, each with its reason.
-source-path=SCRIPTDIR

@@ -1,5 +1,0 @@
-# Tài nguyên cấp cluster mà k8s-cluster-infra được phép tạo: repo này cài controller và CRD nên được phép theo
-# mặc định (ClusterRole, CRD, webhook, ...). File này ghi lại ranh giới đó cho người review; kiểm tra tự động
-# (k8s-platform scripts/validate-repo.sh) chỉ áp allowlist cho repo consumer (k8s-deploy, k8s-platform-service).
-scope: cluster-infra
-allowAllClusterScoped: true

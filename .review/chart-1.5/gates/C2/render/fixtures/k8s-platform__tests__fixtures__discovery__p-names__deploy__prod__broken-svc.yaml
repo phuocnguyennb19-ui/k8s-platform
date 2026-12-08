@@ -1,2 +1,0 @@
-RENDER-FAILED
-Error: failed to parse /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/tests/fixtures/discovery/p-names/deploy/prod/broken-svc/values.yaml: error converting YAML to JSON: yaml: line 3: did not find expected ',' or ']'

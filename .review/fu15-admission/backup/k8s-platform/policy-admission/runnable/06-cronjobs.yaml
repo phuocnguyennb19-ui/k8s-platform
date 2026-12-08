@@ -1,9 +1,0 @@
-# Overlay on examples/06-cronjobs.yaml: runnable image and commands; `report` fires every minute so the test sees a run.
-cronJobs:
-  cleanup:
-    image: {repository: busybox, tag: "1.37.0"}
-    command: ["sh", "-c", "echo cleanup"]
-  report:
-    image: {repository: busybox, tag: "1.37.0"}
-    command: ["sh", "-c", "echo report"]
-    schedule: "* * * * *"

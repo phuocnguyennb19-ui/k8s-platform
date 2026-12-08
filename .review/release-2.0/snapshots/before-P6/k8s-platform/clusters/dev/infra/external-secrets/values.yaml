@@ -1,6 +1,0 @@
-# External Secrets Operator 2.x — chỉ phục vụ API external-secrets.io/v1 (v1beta1 đã tắt mặc định).
-installCRDs: true
-serviceMonitor:
-  enabled: true
-# IRSA: role do Terraform (iac) tạo; tên role theo env → đặt trong <env>.yaml.
-# ClusterSecretStore tạo ở release riêng (cùng lý do CRD như cert-manager).

@@ -1,5 +1,0 @@
-# debug-tools keeps its real public image (docker.io/nicolaka/netshoot:v0.14) and is the in-cluster curl
-# client for scenarios b and d. Finite sleep instead of "sleep infinity" (not portable across sleep builds).
-deployment:
-  command: ["sleep", "86400"]
-  terminationGracePeriodSeconds: 5

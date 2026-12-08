@@ -1,9 +1,0 @@
-# cert-manager — CRD cài cùng chart; keep=true để gỡ release KHÔNG xóa CRD (xóa CRD = mất mọi Certificate).
-crds:
-  enabled: true
-  keep: true
-prometheus:
-  servicemonitor:
-    enabled: true
-# ClusterIssuer (vd letsencrypt) KHÔNG tạo ở đây: CRD chưa tồn tại lúc Helm cài lần đầu → lỗi "no matches for kind".
-# Tạo ở một release riêng chạy sau (xem README "Nâng cao").

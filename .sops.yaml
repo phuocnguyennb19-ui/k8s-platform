@@ -1,5 +1,5 @@
 # SOPS creation rules for application secrets (k8s-deploy: deploy/<env>/<app>/secrets.yaml) and clusters/<env>/infra/ of this
-# repo (spec C4): every sops / helm-secrets command passes --config <k8s-platform>/.sops.yaml. Guide: ../docs/PLATFORM.md (Secrets).
+# repo (spec C4): every sops / helm-secrets command passes --config <k8s-platform>/.sops.yaml. Guide: README.md (Secrets).
 #
 # - First matching rule wins. A secrets file whose path matches no rule cannot be encrypted
 #   (sops error "no matching creation rules found"): fail closed, never plaintext.

@@ -1,8 +1,0 @@
-# Scenario g (per-env chart version): dev runs the bumped chart 1.1.0 (local copy, Chart.yaml version only).
-# Path is relative to the repo COPY (.tmp/e2e/k8s-platform). Mirrors the bump sketched (commented) in
-# clusters/dev/config.yaml `appChart.version`.
-# Keys nest under `environment:` (k8s-platform schemas/environment.yaml).
-environment:
-  appChart:
-    chart: ../charts/1.1.0/universal-app
-    version: 1.1.0

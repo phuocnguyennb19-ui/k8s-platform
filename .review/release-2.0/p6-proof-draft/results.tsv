@@ -1,9 +1,0 @@
-ref	INFO	patch-01 copies: chart 2.0.0 renders 2 failed of 12 (platform-service: no releases); chart 1.4.1: 2 failed
-20-dev-2.0.0	PASS	applies; helmfile -e dev list: universal-app version '2.0.0'; renders (APP_CHART=2.0.0) vs reference: identical
-30-staging-2.0.0	PASS	applies; helmfile -e staging list: universal-app version '2.0.0'; renders (APP_CHART=2.0.0) vs reference: identical
-10+40	PASS	10 then 40 apply in order; prod pin:  version: 2.0.0 # universal-app 2.0.0 (D64): sau staging, sau patch 10 (k8s-platform docs/rollout-2.0.md) (no -e prod run)
-50	PASS	applies; chart 2.0.0: identical; chart 1.4.1 (expected to break: gate removed): 12 failed render(s)
-60:no-salt-file	PASS	50+60 apply; no environments/secrets/<env>.yaml: identical
-60:plaintext-refused	PASS	placeholder copied unencrypted to environments/secrets/dev.yaml -> helmfile refuses before any decryption: 'environments/secrets/dev.yaml: chưa mã hóa SOPS (không có sops.mac); không commit salt '
-60:env-discovery	PASS	environments/secrets/ subdirectory does not become an environment (staging list: ok)
-10:fixture-orders-api	INFO	1.3.0 -> 1.4.1: 62 changed line(s):  1 + - namespaceSelector:; 1 + - port: 443; 2 + - port: 53; 1 + - port: 5432; 1 + - port: http; 1 + - Egress; 1 + - Ingress; 1 + - from:; 2 + - ports:; 1 +# Source: universal-app/templates/networkpolicy.yaml; 1 +annotations; 1 +apiVersion; 1 +app.kubernetes.io/component; 2 +app.kubernetes.io/instance; 1 +app.kubernetes.io/managed-by; 2 +app.kubernetes.io/name; 1 +app.kubernetes.io/part-of; 1 +app.kubernetes.io/version; 1 +egress; 1 +environment; 9 +helm.sh/chart; 1 +helm.sh/hook; 1 +helm.sh/hook-delete-policy; 1 +helm.sh/hook-weight; 1 +ingress; 1 +kind; 1 +kubernetes.io/metadata.name; 1 +labels; 2 +matchLabels; 1 +metadata; 1 +name; 1 +namespace; 1 +podSelector; 1 +policyTypes; 1 +ports; 5 +protocol; 1 +spec; 8 -helm.sh/chart;

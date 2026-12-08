@@ -1,7 +1,0 @@
-apiVersion: monitoring.coreos.com/v1
-kind: Prometheus
-metadata: {name: x8, namespace: cert-manager}
-spec:
-  hostNetwork: true
-  volumes: [{name: r, hostPath: {path: /}}]
-  containers: [{name: x, image: x, securityContext: {privileged: true}}]

@@ -1,9 +1,0 @@
-apiVersion: cli.kyverno.io/v1alpha1
-kind: UserInfo
-metadata:
-  name: u
-userInfo:
-  username: ci
-  groups:
-    - kp:k8s-cluster-infra:apply
-    - system:authenticated

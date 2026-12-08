@@ -1,5 +1,0 @@
-# E2E overlay "dry-run" (staging/prod renders for scenario k: kubectl apply --dry-run=server).
-# Only replaces placeholders; everything else stays exactly as staging/prod would deploy it, including
-# orders-api's ExternalSecret/SecretStore hooks (validated against the ESO CRDs installed by e2e.sh).
-global:
-  imageRegistry: docker.io

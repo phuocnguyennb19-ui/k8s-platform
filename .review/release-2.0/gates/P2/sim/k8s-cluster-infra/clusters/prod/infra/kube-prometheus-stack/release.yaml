@@ -1,5 +1,0 @@
-# Prometheus Operator + CRD ServiceMonitor/PrometheusRule (app dùng serviceMonitor cần CRD này).
-# Version pin cứng; kiểm tra tồn tại ngày 2026-11-11. Tương thích K8s 1.30: tự kiểm support matrix trước khi apply.
-chart: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
-chartVersion: 93.2.0
-namespace: monitoring

@@ -1,2 +1,0 @@
-image: {repository: nginx, tag: "1.27"}
-configMap: {enabled: true, data: {TINY: 0.0000001}}

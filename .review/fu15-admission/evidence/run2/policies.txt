@@ -1,7 +1,0 @@
-disallow-admin-bindings admission=true background=true
-disallow-cluster-scoped admission=false background=false
-disallow-node-pinning admission=true background=false
-disallow-privileged-pods admission=true background=true
-disallow-service-externalips admission=true background=true
-require-pinned-images admission=true background=true
-require-resources-and-probes admission=true background=true

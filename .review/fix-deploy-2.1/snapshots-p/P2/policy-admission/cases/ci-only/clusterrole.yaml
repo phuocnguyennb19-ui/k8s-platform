@@ -1,8 +1,0 @@
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: ci-only-clusterrole
-  annotations:
-    policy-admission.kp/expect: disallow-cluster-scoped
-    policy-admission.kp/case: 'ClusterRole: denied offline (CI), accepted at admission (admission disabled on purpose)'
-rules: []

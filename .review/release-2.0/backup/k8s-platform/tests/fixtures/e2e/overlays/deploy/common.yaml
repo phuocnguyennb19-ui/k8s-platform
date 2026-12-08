@@ -1,5 +1,0 @@
-# E2E overlay "deploy" (dev on the temp cluster). Loaded LAST for every universal-app release when
-# E2E_OVERLAY_DIR=fixtures/e2e/overlays/deploy. Replaces the CHANGEME- ECR registry with Docker Hub;
-# each service file below swaps its private image for a public one pinned by tag.
-global:
-  imageRegistry: docker.io

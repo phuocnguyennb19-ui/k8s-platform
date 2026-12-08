@@ -1,4 +1,0 @@
-lint         PASS
-validate     PASS (214 PASS, 0 FAIL)
-kubeconform  PASS (138 PASS, 0 FAIL, files with skipped schemas: 0)
-compare      PASS (3 changed file(s); compare done: 0 identity/selector/fileset error(s))

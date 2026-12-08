@@ -1,9 +1,0 @@
-# Test namespace of fix-deploy-2.1 R1 (plain kind cluster, no platform): Pod Security restricted, nothing else.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: kp-test
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
-    pod-security.kubernetes.io/warn: restricted
-    pod-security.kubernetes.io/audit: restricted

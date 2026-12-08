@@ -1,8 +1,0 @@
-NetworkPolicy/grafana rc=0 
-ServiceAccount/grafana rc=0 
-ConfigMap/grafana rc=0 
-PersistentVolumeClaim/grafana rc=0 
-Service/grafana rc=0 
-Deployment/grafana rc=0 
-Ingress/grafana rc=0 Invalid value: "grafana.dev.CHANGEME-base-domain" Invalid value: "grafana.dev.CHANGEME-base-domain" 
-ServiceMonitor/grafana rc=0 no matches for kind 

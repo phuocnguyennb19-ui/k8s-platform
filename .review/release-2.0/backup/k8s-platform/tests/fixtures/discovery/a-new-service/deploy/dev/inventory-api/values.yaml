@@ -1,5 +1,0 @@
-global:
-  imageRegistry: registry.example.com
-image:
-  repository: team-inventory/inventory-api
-  tag: "1.0.0"

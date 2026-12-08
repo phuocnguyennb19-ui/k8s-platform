@@ -1,7 +1,0 @@
-cluster	40s	16.65% 436MiB / 7.748GiB
-preload	11s	19.04% 601.7MiB / 7.748GiB
-kyverno	19s	14.23% 1.024GiB / 7.748GiB
-policies	2s	25.50% 1.044GiB / 7.748GiB
-negative-and-scope	8s	11.63% 1.05GiB / 7.748GiB
-positive	80s	23.56% 1.243GiB / 7.748GiB
-fu15	7s	14.95% 1.224GiB / 7.748GiB

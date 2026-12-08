@@ -1,8 +1,0 @@
-cronjob.yaml pass: 7, fail: 0, warn: 0, error: 0, skip: 0 
-ds.yaml pass: 6, fail: 0, warn: 0, error: 0, skip: 0 
-f3-ga.yaml pass: 13, fail: 0, warn: 0, error: 0, skip: 0 
-job.yaml pass: 6, fail: 0, warn: 0, error: 0, skip: 0 
-sts.yaml pass: 11, fail: 0, warn: 0, error: 0, skip: 0 
-vanilla-full.yaml pass: 15, fail: 0, warn: 0, error: 0, skip: 0 
-vanilla-min.yaml pass: 6, fail: 0, warn: 0, error: 0, skip: 0 
-worker.yaml pass: 12, fail: 0, warn: 0, error: 0, skip: 0 

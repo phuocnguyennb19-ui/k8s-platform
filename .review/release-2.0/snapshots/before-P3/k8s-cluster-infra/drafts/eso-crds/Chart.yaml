@@ -1,7 +1,0 @@
-# DRAFT (Phase 3.2) - NOT referenced by helmfile.yaml.gotmpl. Bootstrap-owned CRDs of External Secrets Operator.
-apiVersion: v2
-name: eso-crds
-description: CustomResourceDefinitions of External Secrets Operator, owned by the platform bootstrap (lifecycle independent of the controller release)
-type: application
-version: 2.15.0
-appVersion: v2.15.0

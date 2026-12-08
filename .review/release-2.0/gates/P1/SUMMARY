@@ -1,5 +1,0 @@
-lint           PASS
-validate       PASS (308 PASS, 0 FAIL)
-kubeconform    PASS (144 PASS, 0 FAIL, skipped 0)
-vs 2.0         identity/selector errors 0; files differing beyond helm.sh/chart: 0
-vs 1.4.1       identity/selector errors 0; files differing beyond helm.sh/chart: 6

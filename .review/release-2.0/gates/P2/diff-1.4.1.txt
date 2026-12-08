@@ -1,6 +1,0 @@
-DIFF examples/1.30.0/09-init-sidecars.yaml
-DIFF examples/1.30.0/17-workload-isolation.yaml
-DIFF examples/1.30.14/09-init-sidecars.yaml
-DIFF examples/1.30.14/17-workload-isolation.yaml
-DIFF examples/1.37.3/09-init-sidecars.yaml
-DIFF examples/1.37.3/17-workload-isolation.yaml
