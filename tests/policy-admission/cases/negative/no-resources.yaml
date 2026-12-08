@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neg-no-resources
+  namespace: pa-app
+  annotations:
+    policy-admission.kp/expect: require-resources-and-probes
+    policy-admission.kp/case: Deployment without resources
+spec:
+  selector:
+    matchLabels:
+      app: neg-no-resources
+  template:
+    metadata:
+      labels:
+        app: neg-no-resources
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: busybox:1.37.0
+          command:
+            - sleep
+            - "3600"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            exec:
+              command:
+                - "true"

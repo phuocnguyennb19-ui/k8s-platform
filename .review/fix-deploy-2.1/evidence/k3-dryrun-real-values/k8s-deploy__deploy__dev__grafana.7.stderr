@@ -1,0 +1,2 @@
+error: resource mapping not found for name: "grafana" namespace: "kp-test" from "STDIN": no matches for kind "ServiceMonitor" in version "monitoring.coreos.com/v1"
+ensure CRDs are installed first

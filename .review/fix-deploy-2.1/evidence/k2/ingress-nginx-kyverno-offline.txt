@@ -1,0 +1,22 @@
+
+Applying 7 policy rule(s) to 20 resource(s)...
+policy disallow-cluster-scoped -> resource /ClusterRole/ingress-nginx failed:
+1 - validation ClusterRole/ingress-nginx: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy disallow-cluster-scoped -> resource /ClusterRoleBinding/ingress-nginx failed:
+1 - validation ClusterRoleBinding/ingress-nginx: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy require-resources-and-probes -> resource ingress-nginx/Deployment/ingress-nginx-controller failed:
+1 - validation Deployment/ingress-nginx-controller: mọi container cần resources.requests.cpu, resources.requests.memory và resources.limits.memory
+policy disallow-cluster-scoped -> resource /IngressClass/nginx failed:
+1 - validation IngressClass/nginx: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy disallow-cluster-scoped -> resource /ValidatingWebhookConfiguration/ingress-nginx-admission failed:
+1 - validation ValidatingWebhookConfiguration/ingress-nginx-admission: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy disallow-cluster-scoped -> resource /ClusterRole/ingress-nginx-admission failed:
+1 - validation ClusterRole/ingress-nginx-admission: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy disallow-cluster-scoped -> resource /ClusterRoleBinding/ingress-nginx-admission failed:
+1 - validation ClusterRoleBinding/ingress-nginx-admission: object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)
+policy require-resources-and-probes -> resource ingress-nginx/Job/ingress-nginx-admission-create failed:
+1 - validation Job/ingress-nginx-admission-create: mọi container cần resources.requests.cpu, resources.requests.memory và resources.limits.memory
+policy require-resources-and-probes -> resource ingress-nginx/Job/ingress-nginx-admission-patch failed:
+1 - validation Job/ingress-nginx-admission-patch: mọi container cần resources.requests.cpu, resources.requests.memory và resources.limits.memory
+
+pass: 30, fail: 9, warn: 0, error: 0, skip: 0 

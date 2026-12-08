@@ -1,0 +1,9 @@
+# ingress-nginx — phần riêng provider aws (chỉ nạp khi environments/<env>.yaml có provider: aws).
+# Service LoadBalancer → NLB do AWS Load Balancer Controller cấp (target IP). Provider khác: Service LoadBalancer chuẩn
+# (MetalLB, cloud LB mặc định) hoặc thêm provider-<tên>.yaml cạnh file này.
+controller:
+  service:
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: external
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+      service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing

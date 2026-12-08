@@ -1,0 +1,51 @@
+diff -ruN a/environments/secrets/checksum-salt.template.yaml b/environments/secrets/checksum-salt.template.yaml
+--- a/environments/secrets/checksum-salt.template.yaml
++++ b/environments/secrets/checksum-salt.template.yaml
+@@ -0,0 +1,8 @@
++# Template only (rollout-patches/60, k8s-platform docs/rollout-2.0.md "salt"): NOT read by helmfile, NOT a secret.
++# Per environment: copy to environments/secrets/<env>.yaml, replace the placeholder with a random value of at least 32
++# characters generated for that environment only (never reused), then encrypt in place with SOPS before committing:
++#   sops encrypt --in-place environments/secrets/<env>.yaml       (creation rule for environments/secrets/*.yaml needed)
++# helmfile refuses the file unencrypted (no sops.mac) and refuses any key other than platform.checksumSalt.
++# Effect: checksum/secret of every universal-app release with secret.enabled changes once -> one rolling restart each.
++platform:
++  checksumSalt: CHANGEME-checksum-salt-per-env-min-32-chars
+diff -ruN a/helmfile.yaml.gotmpl b/helmfile.yaml.gotmpl
+--- a/helmfile.yaml.gotmpl
++++ b/helmfile.yaml.gotmpl
+@@ -31,6 +31,19 @@
+ {{- $env := .Environment.Name }}
+ {{- $E := .Values.environment | default dict }}
+ {{- $where := printf "environments/%s.yaml" $env }}
++{{- /* platform.checksumSalt per environment (rollout-patches/60, D64/D65): environments/secrets/<env>.yaml, SOPS-encrypted,
++     only platform.checksumSalt. Absent = no salt (the chart keeps the 1.4.1 checksum/secret and prints a NOTES warning).
++     First use, and every change, rolls every pod that uses the chart Secret once. A subdirectory, because every
++     environments/*.yaml is an environment for this helmfile. */}}
++{{- $envSecrets := "" }}
++{{- $esf := printf "environments/secrets/%s.yaml" $env }}
++{{- if isFile $esf }}
++  {{- $es := readFile $esf | fromYaml | default dict }}
++  {{- if not (dig "sops" "mac" "" $es) }}{{ fail (printf "%s: chưa mã hóa SOPS (không có sops.mac); không commit salt dạng plaintext" $esf) }}{{ end }}
++  {{- range $k, $_ := $es }}{{ if not (has $k (list "platform" "sops")) }}{{ fail (printf "%s: key '%s' không được phép (chỉ platform.checksumSalt)" $esf $k) }}{{ end }}{{ end }}
++  {{- range $k, $_ := (dig "platform" dict $es) }}{{ if ne $k "checksumSalt" }}{{ fail (printf "%s: key 'platform.%s' không được phép (chỉ platform.checksumSalt)" $esf $k) }}{{ end }}{{ end }}
++  {{- $envSecrets = $esf }}
++{{- end }}
+ 
+ {{- /* ---------- environment schema: key lạ hoặc sai kiểu -> fail ---------- */}}
+ {{- $schema := readFile "schemas/environment.yaml" | fromYaml }}
+@@ -208,8 +221,14 @@
+       - {{ $releaseHome }}/namespaces-services
+     values:
+       - {{ $s.dir }}/values.yaml
+-    {{- if $s.secrets }}
++    {{- $salt := and (not $s.external) $envSecrets }}
++    {{- if or $s.secrets $salt }}
+     secrets:
++      {{- if $salt }}
++      - {{ $envSecrets }}
++      {{- end }}
++      {{- if $s.secrets }}
+       - {{ $s.dir }}/secrets.yaml
++      {{- end }}
+     {{- end }}
+ {{- end }}

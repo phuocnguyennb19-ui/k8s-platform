@@ -1,0 +1,39 @@
+Templating release=cluster-issuers, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app
+in ./helmfile.yaml.gotmpl: command "/opt/homebrew/bin/helm" exited with non-zero status:
+
+PATH:
+  /opt/homebrew/bin/helm
+
+ARGS:
+  0: helm (4 bytes)
+  1: --kube-context (14 bytes)
+  2: CHANGEME-kube-context-dev (25 bytes)
+  3: template (8 bytes)
+  4: cluster-issuers (15 bytes)
+  5: /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app (99 bytes)
+  6: --kube-version (14 bytes)
+  7: 1.30.0 (6 bytes)
+  8: --kube-context (14 bytes)
+  9: CHANGEME-kube-context-dev (25 bytes)
+  10: --namespace (11 bytes)
+  11: cert-manager (12 bytes)
+  12: --values (8 bytes)
+  13: /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/helmfile1567516218/cert-manager-cluster-issuers-values-69c8c9c47f (114 bytes)
+  14: --values (8 bytes)
+  15: /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/helmfile3941813711/cert-manager-cluster-issuers-values-7fc8df54d8 (114 bytes)
+
+ERROR:
+  exit status 1
+
+EXIT STATUS
+  1
+
+STDERR:
+  Error: values don't meet the specifications of the schema(s) in the following chart(s):
+  universal-app:
+  - at '': additional properties 'platform' not allowed
+
+COMBINED OUTPUT:
+  Error: values don't meet the specifications of the schema(s) in the following chart(s):
+  universal-app:
+  - at '': additional properties 'platform' not allowed

@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scope-check, namespace: ingress-nginx}
+spec:
+  selector: {matchLabels: {app: scope-check}}
+  template:
+    metadata: {labels: {app: scope-check}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: app
+          image: busybox:1.37.0
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

@@ -1,0 +1,133 @@
+# N8 — CODEOWNERS review (audit 2026-11-25). Generated 2026-11-25T09:48:53Z
+Group names: only the three groups already used by every CODEOWNERS file of the 4 repos were used:
+  @CHANGEME-gitlab-group/platform, @CHANGEME-gitlab-group/security, @CHANGEME-gitlab-group/prod-approvers
+They are PLACEHOLDERS (docs/PLACEHOLDERS.md rows `CHANGEME-gitlab-group`, owner: DevOps lead). No new group or user
+name was invented. Real GitLab group paths: UNVERIFIED -> PENDING (needs the DevOps lead / GitLab admin).
+CODEOWNERS only blocks merges once "Require approval from code owners" is enabled on the protected branch: NOT VERIFIED.
+
+Changes:
+  k8s-cluster-infra: + /rbac/ -> platform, security ; + /rbac/prod.yaml -> platform, security, prod-approvers (after /rbac/)
+  k8s-deploy, k8s-platform-service: + /environments/ -> platform, security (before the prod line);
+     /environments/prod.yaml -> platform, prod-approvers, + security (environments/<env>.yaml holds rbac.applyGroup/planGroup,
+     podSecurity, namespaces.defaultDeny)
+  k8s-platform: reviewed, no change (no rbac/ or consumer environments/; N8 does not cover it)
+  k8s-cluster-infra environments/: reviewed, no change (no rbac/podSecurity keys: env, provider, kubeContext, clusterName,
+     domain, awsRegion, kubeVersion, appChart, helmDefaults); environments/prod.yaml keeps platform + prod-approvers
+  rbac/prod.yaml content: NOT modified (ownership rule only)
+
+Syntax: every non-comment line = pattern + >=1 owner starting with '@'; no sections. 0 malformed (simulator below).
+Precedence (GitLab: last matching pattern wins): checked with a minimal evaluator for the pattern forms used
+('*', '/file', '/dir/', '/a/*/b'). Specific prod rules come after their directory rule; nothing after them matches.
+Unrelated paths keep their owners (README.md, helmfile.yaml.gotmpl, policies/, deploy/*, services/*).
+
+## Resolution BEFORE vs AFTER
+######## BEFORE
+== k8s-cluster-infra
+syntax: 11 rules, 0 malformed 
+  rbac/dev.yaml                              <- line  4 *                      platform
+  rbac/staging.yaml                          <- line  4 *                      platform
+  rbac/prod.yaml                             <- line  4 *                      platform
+  rbac/platform-rbac.yaml.gotmpl             <- line  4 *                      platform
+  rbac/platform-vap.yaml.gotmpl              <- line  4 *                      platform
+  clusters/prod/infra/x/values.yaml          <- line 17 /clusters/prod/        platform prod-approvers security
+  namespaces/prod.yaml                       <- line 18 /namespaces/prod.yaml  platform prod-approvers security
+  environments/prod.yaml                     <- line 16 /environments/prod.yaml platform prod-approvers
+  README.md                                  <- line  4 *                      platform
+== k8s-deploy
+syntax: 13 rules, 0 malformed 
+  environments/dev.yaml                      <- line  8 *                      platform
+  environments/staging.yaml                  <- line  8 *                      platform
+  environments/prod.yaml                     <- line 17 /environments/prod.yaml platform prod-approvers
+  policies/namespaces.yaml                   <- line 14 /policies/             platform security
+  helmfile.yaml.gotmpl                       <- line 15 /helmfile.yaml.gotmpl  platform prod-approvers
+  README.md                                  <- line  8 *                      platform
+  deploy/prod/orders-api/values.yaml         <- line 20 /deploy/prod/          platform prod-approvers
+  deploy/dev/orders-api/values.yaml          <- line  8 *                      platform
+  services/prod/x/values.yaml                <- line  8 *                      platform
+== k8s-platform-service
+syntax: 12 rules, 0 malformed 
+  environments/dev.yaml                      <- line  4 *                      platform
+  environments/staging.yaml                  <- line  4 *                      platform
+  environments/prod.yaml                     <- line 12 /environments/prod.yaml platform prod-approvers
+  policies/namespaces.yaml                   <- line  8 /policies/             platform security
+  helmfile.yaml.gotmpl                       <- line 10 /helmfile.yaml.gotmpl  platform prod-approvers
+  README.md                                  <- line  4 *                      platform
+  deploy/prod/orders-api/values.yaml         <- line  4 *                      platform
+  deploy/dev/orders-api/values.yaml          <- line  4 *                      platform
+  services/prod/x/values.yaml                <- line 14 /services/prod/        platform prod-approvers
+######## AFTER
+== k8s-cluster-infra
+syntax: 13 rules, 0 malformed 
+  rbac/dev.yaml                              <- line 23 /rbac/                 platform security
+  rbac/staging.yaml                          <- line 23 /rbac/                 platform security
+  rbac/prod.yaml                             <- line 24 /rbac/prod.yaml        platform security prod-approvers
+  rbac/platform-rbac.yaml.gotmpl             <- line 23 /rbac/                 platform security
+  rbac/platform-vap.yaml.gotmpl              <- line 23 /rbac/                 platform security
+  clusters/prod/infra/x/values.yaml          <- line 17 /clusters/prod/        platform prod-approvers security
+  namespaces/prod.yaml                       <- line 18 /namespaces/prod.yaml  platform prod-approvers security
+  environments/prod.yaml                     <- line 16 /environments/prod.yaml platform prod-approvers
+  README.md                                  <- line  4 *                      platform
+== k8s-deploy
+syntax: 14 rules, 0 malformed 
+  environments/dev.yaml                      <- line 19 /environments/         platform security
+  environments/staging.yaml                  <- line 19 /environments/         platform security
+  environments/prod.yaml                     <- line 20 /environments/prod.yaml platform prod-approvers security
+  policies/namespaces.yaml                   <- line 14 /policies/             platform security
+  helmfile.yaml.gotmpl                       <- line 15 /helmfile.yaml.gotmpl  platform prod-approvers
+  README.md                                  <- line  8 *                      platform
+  deploy/prod/orders-api/values.yaml         <- line 23 /deploy/prod/          platform prod-approvers
+  deploy/dev/orders-api/values.yaml          <- line  8 *                      platform
+  services/prod/x/values.yaml                <- line  8 *                      platform
+== k8s-platform-service
+syntax: 13 rules, 0 malformed 
+  environments/dev.yaml                      <- line 14 /environments/         platform security
+  environments/staging.yaml                  <- line 14 /environments/         platform security
+  environments/prod.yaml                     <- line 15 /environments/prod.yaml platform prod-approvers security
+  policies/namespaces.yaml                   <- line  8 /policies/             platform security
+  helmfile.yaml.gotmpl                       <- line 10 /helmfile.yaml.gotmpl  platform prod-approvers
+  README.md                                  <- line  4 *                      platform
+  deploy/prod/orders-api/values.yaml         <- line  4 *                      platform
+  deploy/dev/orders-api/values.yaml          <- line  4 *                      platform
+  services/prod/x/values.yaml                <- line 17 /services/prod/        platform prod-approvers
+
+## Source diff
+--- a/k8s-cluster-infra/CODEOWNERS
++++ b/k8s-cluster-infra/CODEOWNERS
+@@ -16,3 +16,9 @@
+ /environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /clusters/prod/                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ /namespaces/prod.yaml               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
++
++# RBAC/VAP fence (platform-rbac, platform-vap, per-env allowlists such as tokenRequestRoles): applied only by the
++# cluster admin (bootstrap tiers), so code review is the last check before it reaches a cluster (audit 2026-11-25, N8).
++# Keep /rbac/prod.yaml after /rbac/: last matching pattern wins.
++/rbac/                              @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/rbac/prod.yaml                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security @CHANGEME-gitlab-group/prod-approvers
+--- a/k8s-deploy/CODEOWNERS
++++ b/k8s-deploy/CODEOWNERS
+@@ -14,7 +14,10 @@
+ /policies/                          @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
+ /helmfile.yaml.gotmpl               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /schemas/                           @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+-/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
++# environments/<env>.yaml sets the RoleBinding subjects (rbac.applyGroup/planGroup), Pod Security and default-deny of
++# the app namespaces: security reviews every env (audit 2026-11-25, N8). Keep prod.yaml after /environments/.
++/environments/                      @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ 
+ # Application data. Teams own their app directories (add lines per app); prod and security-sensitive files need approvers.
+ /deploy/prod/                       @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+--- a/k8s-platform-service/CODEOWNERS
++++ b/k8s-platform-service/CODEOWNERS
+@@ -9,7 +9,10 @@
+ /CODEOWNERS                         @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
+ /helmfile.yaml.gotmpl               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /schemas/                           @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+-/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
++# environments/<env>.yaml sets the RoleBinding subjects (rbac.applyGroup/planGroup), Pod Security and default-deny of
++# the service namespaces: security reviews every env (audit 2026-11-25, N8). Keep prod.yaml after /environments/.
++/environments/                      @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ 
+ /services/prod/                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /services/*/*/secrets.yaml          @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security

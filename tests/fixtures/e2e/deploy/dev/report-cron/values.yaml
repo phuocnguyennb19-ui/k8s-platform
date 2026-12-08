@@ -1,0 +1,32 @@
+# Test-only service for scripts/e2e.sh (never deployed outside the temporary cluster).
+# Converted 2026-11-17 from tests/fixtures/e2e/services/report-cron/ (values.yaml + dev.yaml + release.yaml).
+# report-cron — CronJob tạo báo cáo hằng đêm (report-cron-nightly). Không Deployment, không Service.
+image:
+  repository: team-finance/report-cron
+  tag: "0.9.1"
+deployment:
+  enabled: false
+cronJobs:
+  nightly:
+    schedule: "0 2 * * *"
+    timeZone: Asia/Ho_Chi_Minh
+    concurrencyPolicy: Forbid
+    backoffLimit: 2
+    activeDeadlineSeconds: 3600
+    restartPolicy: OnFailure
+    command: ["/app/report", "generate", "--yesterday"]
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+    suspend: true # dev: không chạy theo lịch; chạy tay: kubectl create job --from=cronjob/report-cron-nightly ...
+# NetworkPolicy (bật ở prod, AUDIT F-02): không nhận traffic vào. Egress 443: GIẢ ĐỊNH report gọi AWS API (S3...)
+# qua HTTPS — team finance xác nhận đích/port thật (DB?) trước khi apply prod, nếu không Job sẽ bị chặn mạng.
+networkPolicy:
+  egress:
+    - ports:
+        - {port: 443, protocol: TCP}
+# Quan sát (AUDIT F-12): CronJob ngắn hạn, không scrape được → theo dõi bằng kube-state-metrics
+# (kube_job_status_failed) và log; không ServiceMonitor.

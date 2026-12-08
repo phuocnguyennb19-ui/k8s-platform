@@ -1,0 +1,3 @@
+The NetworkPolicy "orders-api-hooks" is invalid: 
+* spec.egress[1].to[0].ipBlock.cidr: Invalid value: "CHANGEME-orders-db-cidr-dev": must be a valid CIDR value, (e.g. 10.9.8.0/24 or 2001:db8::/64)
+* spec.egress[2].to[0].ipBlock.cidr: Invalid value: "CHANGEME-orders-https-egress-cidr-dev": must be a valid CIDR value, (e.g. 10.9.8.0/24 or 2001:db8::/64)

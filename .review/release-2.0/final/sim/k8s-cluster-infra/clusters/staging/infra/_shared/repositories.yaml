@@ -1,0 +1,7 @@
+# Helm repo HTTP (chart không có bản OCI chính thức) cho release infra. k8s-platform đọc file này.
+# Helmfile `repo add` MỌI repo khai báo kể cả khi selector không chọn release nào → offline dùng --skip-refresh.
+repositories:
+  - name: ingress-nginx
+    url: https://kubernetes.github.io/ingress-nginx
+  - name: external-dns
+    url: https://kubernetes-sigs.github.io/external-dns

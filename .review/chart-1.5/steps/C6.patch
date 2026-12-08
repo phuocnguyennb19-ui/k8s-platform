@@ -1,0 +1,38 @@
+diff -ruN a/charts/universal-app/templates/pdb.yaml charts/universal-app/templates/pdb.yaml
+--- a/charts/universal-app/templates/pdb.yaml	2026-11-27 14:35:25
++++ b/charts/universal-app/templates/pdb.yaml	2026-11-27 14:38:56
+@@ -1,6 +1,9 @@
+ {{- range (include "universal-app.deploymentTargets" . | fromJsonArray) }}
+ {{- $p := .podDisruptionBudget }}
+ {{- if $p.enabled }}
++{{- if eq .kind "DaemonSet" }}
++{{- fail "universal-app: podDisruptionBudget cannot target a DaemonSet (deployment.kind: DaemonSet): kubectl drain skips DaemonSet pods (--ignore-daemonsets) and the DaemonSet controller recreates them on the node, so a PDB never protects them; remove podDisruptionBudget.enabled" }}
++{{- end }}
+ {{- include "universal-app.requireApi" (dict "root" $ "api" "policy/v1" "what" "podDisruptionBudget") }}
+ ---
+ apiVersion: policy/v1
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 14:37:37
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:38:56
+@@ -170,6 +170,8 @@
+ expect_fail "httproute port not in service"           'httpRoute.rules\[0\].backendRefs\[0\].port 8080 is not a port of Service demo' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":8080}]}]'
+ # 1.5.0 C5: platform.checksumSalt is a string of at least 16 characters.
+ expect_fail "schema: checksumSalt too short"          "checksumSalt"                                     --set platform.checksumSalt=short
++# 1.5.0 C6: a PDB on a DaemonSet protects nothing (drain skips DaemonSet pods).
++expect_fail "PDB on a DaemonSet"                      "podDisruptionBudget cannot target a DaemonSet"    --set deployment.kind=DaemonSet --set podDisruptionBudget.enabled=true
+ expect_fail "schema: unknown platform key"            "additional properties 'salt' not allowed"         --set platform.salt=x
+ 
+ # 3b. Values reach the rendered manifest (values -> schema -> template -> output).
+diff -ruN a/charts/universal-app/values.yaml charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml	2026-11-27 14:37:11
++++ b/charts/universal-app/values.yaml	2026-11-27 14:38:56
+@@ -501,7 +501,8 @@
+   labels: {}
+ 
+ podDisruptionBudget:
+-  # -- Render PodDisruptionBudget (policy/v1). Useful only with 2+ replicas.
++  # -- Render PodDisruptionBudget (policy/v1). Useful only with 2+ replicas. Fails for `deployment.kind: DaemonSet`
++  # (drain skips DaemonSet pods, so a PDB would protect nothing).
+   enabled: false
+   # -- minAvailable (number or %). When set, `maxUnavailable` is ignored.
+   minAvailable: null

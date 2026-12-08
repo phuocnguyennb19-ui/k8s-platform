@@ -1,0 +1,27 @@
+# worker: main Deployment + worker Deployment sharing env, ConfigMap and a zone spread (F2: each spreads on its own pods).
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"
+env:
+  QUEUE_SIZE: 1000000
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+deployment:
+  ports:
+    - name: http
+      containerPort: 9898
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+workers:
+  bg:
+    command: ["./podinfo", "--port=9899"]
+    env:
+      QUEUE_SIZE: 2500000
+configMap:
+  enabled: true
+  asEnv: true
+  data:
+    BATCH: 1000000

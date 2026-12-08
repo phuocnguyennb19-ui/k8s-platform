@@ -1,0 +1,10 @@
+DIFF k8s-cluster-infra--dev--cluster-issuers.yaml
+DIFF k8s-cluster-infra--dev--namespaces-infra.yaml
+DIFF k8s-cluster-infra--dev--platform-rbac.yaml
+DIFF k8s-cluster-infra--dev--platform-vap.yaml
+DIFF k8s-cluster-infra--staging--cluster-issuers.yaml
+DIFF k8s-cluster-infra--staging--namespaces-infra.yaml
+DIFF k8s-cluster-infra--staging--platform-rbac.yaml
+DIFF k8s-cluster-infra--staging--platform-vap.yaml
+DIFF k8s-deploy--dev.yaml
+DIFF k8s-deploy--staging.yaml

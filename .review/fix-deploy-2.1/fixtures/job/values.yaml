@@ -1,0 +1,13 @@
+# job: one plain Job (no hook), no long-running workload.
+namespaceOverride: kp-test
+image:
+  repository: busybox
+  tag: "1.37.0"
+deployment:
+  enabled: false
+jobs:
+  once:
+    command: ["sh", "-c", "echo migrated; echo LIMIT=$LIMIT"]
+    backoffLimit: 1
+    env:
+      LIMIT: 5000000

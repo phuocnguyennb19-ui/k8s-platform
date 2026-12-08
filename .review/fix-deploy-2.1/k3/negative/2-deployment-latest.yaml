@@ -1,0 +1,18 @@
+# K3 negative case 2: image tag latest (require-pinned-images forbids latest/untagged; it does NOT require a digest).
+# Otherwise restricted-compliant, with resources and readinessProbe.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: neg-latest, namespace: kp-test}
+spec:
+  selector: {matchLabels: {app: neg}}
+  template:
+    metadata: {labels: {app: neg}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: app
+          image: busybox:latest
+          command: ["sleep", "3600"]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
+          readinessProbe: {exec: {command: ["true"]}}

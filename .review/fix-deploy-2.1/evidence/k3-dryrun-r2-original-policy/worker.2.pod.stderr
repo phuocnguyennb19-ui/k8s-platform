@@ -1,0 +1,1 @@
+Error from server: error when creating "STDIN": admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy disallow-node-pinning failed: Pod/worker-tpl: nodeName/schedulerName không được đặt (bỏ qua scheduler, nodeSelector, taint)

@@ -1,0 +1,7 @@
+# Overlay on examples/01-default.yaml: only what makes the example run on a test cluster (public image that serves the
+# probe). Everything the platform policies judge (resources, probe presence, image pinning) comes from the example.
+image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
+deployment:
+  args: ["--port=8080"]
+  readinessProbe:
+    httpGet: {path: /readyz}

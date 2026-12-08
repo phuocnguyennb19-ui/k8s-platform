@@ -1,0 +1,66 @@
+{{- $ing := .Values.ingress }}
+{{- if $ing.enabled }}
+{{- include "universal-app.requireApi" (dict "root" $ "api" "networking.k8s.io/v1" "what" "ingress") }}
+{{- if not .Values.service.enabled }}
+{{- fail "universal-app: ingress.enabled needs service.enabled" }}
+{{- end }}
+{{- if not $ing.hosts }}
+{{- fail "universal-app: ingress.hosts needs at least one entry" }}
+{{- end }}
+{{- $svcName := include "universal-app.fullname" . }}
+{{- $defaultPort := (first .Values.service.ports).name }}
+{{- $portNames := list }}{{ $portNumbers := list }}
+{{- range .Values.service.ports }}{{ $portNames = append $portNames (toString .name) }}{{ $portNumbers = append $portNumbers (int .port) }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" $svcName "component" "main" "labels" $ing.labels "annotations" $ing.annotations) | nindent 2 }}
+spec:
+  {{- with $ing.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $ing.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $hi, $h := $ing.hosts }}
+    - {{- with .host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          {{- range $pi, $p := (.paths | default (list (dict))) }}
+          {{- $port := .port | default $defaultPort }}
+          {{- $where := printf "ingress.hosts[%d].paths[%d].port" $hi $pi }}
+          {{- $backend := .service | default $svcName }}
+          {{- /* A string of digits is a port number (a port name always has a letter): "8080" used to render as name: 8080,
+                 which the API server rejects. Names follow DNS-1035; ports of the chart's own Service are checked by name/number. */}}
+          {{- $isNumber := or (not (kindIs "string" $port)) (regexMatch "^[0-9]+$" (toString $port)) }}
+          {{- if $isNumber }}
+          {{- $port = ternary (atoi (toString $port)) (int $port) (kindIs "string" $port) }}
+          {{- if and (eq $backend $svcName) (not (has $port $portNumbers)) }}
+          {{- fail (printf "universal-app: %s %d is not a port of Service %s (service.ports[].port: %s)" $where $port $svcName (join ", " $portNumbers)) }}
+          {{- end }}
+          {{- else }}
+          {{- if or (gt (len $port) 15) (not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $port)) }}
+          {{- fail (printf "universal-app: %s %q is neither a port number nor a valid port name (DNS-1035 label, at most 15 characters)" $where $port) }}
+          {{- end }}
+          {{- if and (eq $backend $svcName) (not (has $port $portNames)) }}
+          {{- fail (printf "universal-app: %s %q is not a port name of Service %s (service.ports[].name: %s)" $where $port $svcName (join ", " $portNames)) }}
+          {{- end }}
+          {{- end }}
+          - path: {{ .path | default "/" }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ $backend }}
+                port:
+                  {{- if not $isNumber }}
+                  name: {{ $port }}
+                  {{- else }}
+                  number: {{ $port }}
+                  {{- end }}
+          {{- end }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,90 @@
+diff -ruN a/charts/universal-app/CHANGELOG.md b/charts/universal-app/CHANGELOG.md
+--- a/charts/universal-app/CHANGELOG.md
++++ b/charts/universal-app/CHANGELOG.md
+@@ -2,7 +2,7 @@
+ 
+ Versions before 1.5.0 are described in `README.md` (Upgrade notes) and `docs/DECISIONS.md` of k8s-platform.
+ 
+-## 1.5.0 (2026-11-27)
++## 2.0.0 (unreleased)
+ 
+ Review of 1.4.1 (`.review/chart-1.5/` in k8s-platform). Version 1.5.0 although some changes are stricter: decision
+ D63 in `docs/DECISIONS.md` (no platform consumer is affected: all render byte-identical except `helm.sh/chart`).
+diff -ruN a/charts/universal-app/Chart.yaml b/charts/universal-app/Chart.yaml
+--- a/charts/universal-app/Chart.yaml
++++ b/charts/universal-app/Chart.yaml
+@@ -5,7 +5,7 @@
+   (Deployment, workers, CronJobs, Jobs) on any CNCF-conformant Kubernetes
+   cluster with Helm, Helmfile, Argo CD or Flux. All customization comes from values.
+ type: application
+-version: 1.5.0
++version: 2.0.0
+ kubeVersion: ">=1.25.0-0"
+ keywords:
+   - application
+--- a/docs/CHART.md
++++ b/docs/CHART.md
+@@ -64,7 +64,7 @@
+ - Một version cho **mọi** app của env; không pin riêng theo app (bỏ từ 4.0.0).
+ - `chart` phải là `oci://...`; `version` phải là SemVer cố định (`latest`, range → Helmfile `fail`). Đường dẫn local chỉ
+   cho test; `APP_CHART=./charts/universal-app` dùng chart trong repo và bỏ `version` (CI từ chối).
+-- Hiện tại (2026-11-27): `charts/universal-app/Chart.yaml` = **1.5.0** (chart local, chưa publish). Layout 4-repo pin
++- Hiện tại (2026-11-27): `charts/universal-app/Chart.yaml` = **2.0.0** (chart local, chưa publish; 1.5.0 không phát hành). Layout 4-repo pin
+   `appChart.version` trong `environments/<env>.yaml` của từng repo: dev/staging **1.4.1**, prod **1.3.0**.
+   `clusters/{dev,staging,prod}/config.yaml` (layout 4.x, chỉ để rollback) vẫn pin **1.0.0**.
+ - Bump: Renovate mở MR cho `clusters/dev/config.yaml` trước (minor/patch tự merge), `clusters/staging/config.yaml`/`clusters/prod/config.yaml` cần duyệt trên
+@@ -174,8 +174,7 @@
+ - Chart không có `appVersion`: tag image luôn đến từ values (`image.tag` hoặc `image.digest`; thiếu → render fail).
+ - Thay đổi chỉ trong `tests/`, `examples/` (bị `.helmignore` loại khỏi gói) không cần bump. `README.md` được đóng gói,
+   nên sửa README cũng cần bump PATCH.
+-- Ngoại lệ đã ghi nhận: **1.5.0** chặt hơn (values cũ có thể fail) nhưng bump MINOR theo quyết định người dùng, vì không
+-  consumer nào của platform bị ảnh hưởng (D63). Mọi thay đổi chặt hơn sau này vẫn theo bảng trên, trừ khi có quyết định mới.
++- Các thay đổi chặt hơn của bản nháp 1.5.0 (chưa phát hành) được gộp vào **2.0.0** (MAJOR), không có ngoại lệ (D64).
+ 
+ ## Chưa kiểm chứng
+ 
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -551,15 +551,36 @@
+   - Label `app.kubernetes.io/version` của worker theo tag riêng (không nằm trong selector nào: 304 selector đã quét).
+   - `platform.checksumSalt` (không mặc định, không render); không đặt = giữ hash 1.4.1 để không rollout bất ngờ.
+   - PDB cho DaemonSet → fail. `podAntiAffinityPreset`: giữ hành vi thay cả khối, chỉ ghi tài liệu + test.
+-- **Version: 1.5.0, không phải 2.0.0.** Bảng SemVer của `docs/CHART.md` xếp "schema chặt hơn làm values cũ fail" vào
+-  MAJOR. Người dùng chỉ định 1.5.0. Lý do chấp nhận: kiểm offline mọi consumer (fixtures deploy/e2e/discovery, values của
+-  k8s-deploy cả 3 env, helmfile dev/staging của k8s-deploy và k8s-cluster-infra): **0 consumer bị ảnh hưởng**, render giống
+-  từng byte trừ nhãn `helm.sh/chart`; chỉ `examples/09` (không phải consumer) bỏ `shareProcessNamespace`. Hệ quả:
+-  consumer ngoài platform (nếu có, qua OCI) có thể gặp fail khi lên 1.5.0; CHANGELOG mục Breaking/Stricter ghi cách tự
+-  kiểm và cách sửa. Ngoại lệ chỉ áp dụng cho bản này.
++- **Version**: bản nháp ban đầu là 1.5.0 kèm ngoại lệ SemVer (chặt hơn nhưng bump MINOR). **Ngoại lệ đã bỏ** (D64,
++  2026-11-27): 1.5.0 không được phát hành; mọi thay đổi ở đây vào bản MAJOR 2.0.0 theo đúng bảng SemVer của `docs/CHART.md`.
++  Kiểm offline lúc đó vẫn đúng: 0 consumer app bị ảnh hưởng bởi các thay đổi của D63.
+ - **Không làm trong chart** (ghi ở `.review/chart-1.5/followups.md`): rule Kyverno chặn `nodeName`/`schedulerName`, salt SOPS
+   theo env (helmfile hiện chỉ cho `secrets.yaml` chứa `secret`), ma trận test K8s (sàn thực tế 1.30), CRD có pod template.
+ - **Rollback**: env đang pin 1.4.1 (dev/staging) và 1.3.0 (prod) không đổi cho tới khi Renovate mở MR; quay lại = pin version
+   cũ. Source: `.review/chart-1.5/backup-1.4.1/` và patch từng bước `.review/chart-1.5/steps/*.patch` (đảo bằng `patch -R -p1`).
+ - **Kiểm chứng**: xem `.review/chart-1.5/REPORT.md` (lint --strict, validate.sh 3 version K8s, kubeconform có schema CRD,
+   diff render với baseline 1.4.1).
++
++## D64. universal-app 2.0.0: gom mọi thay đổi gây vỡ vào một bản MAJOR (quyết định người dùng, 2026-11-27)
++
++- **Bối cảnh**: D63 chuẩn bị 1.5.0 với ngoại lệ SemVer (chặt hơn nhưng MINOR). 1.5.0 chưa từng phát hành: không có pin
++  `1.5.0` trong `environments/*.yaml` của 3 repo consumer, không có tag `universal-app-v1.5.0`, không có gói
++  `universal-app-1.5.0.tgz` ngoài scratchpad của phiên trước (grep 2026-11-27; registry không kiểm vì placeholder `CHANGEME-`
++  và không được phép truy cập). Quy trình và bằng chứng: `.review/chart-2.0/`.
++- **Quyết định**: không phát hành 1.5.0. Phát hành **2.0.0** theo đúng bảng SemVer của `docs/CHART.md` (MAJOR khi schema
++  chặt hơn làm values cũ fail, và khi tăng `kubeVersion` tối thiểu). CHANGELOG chỉ có mục 2.0.0 (gộp 1.5.0). Ngoại lệ
++  SemVer của D63 bị bỏ.
++- **Thay đổi gây vỡ trong 2.0.0** (chi tiết, ai bị ảnh hưởng, cách tự kiểm, cách sửa: `charts/universal-app/CHANGELOG.md`):
++  1. `extraObjects` là allowlist theo kind + API group, hai chế độ (`platform.extraObjects.mode`): `app` (mặc định: kind
++     namespaced cho app, chỉ trong namespace của release) và `infrastructure` (thêm kind của release mang object platform).
++     **Ảnh hưởng**: 6 release nền tảng (`namespaces-apps`, `namespaces-services`, `namespaces-infra`, `platform-rbac`,
++     `platform-vap`, `cluster-issuers`) phải bật chế độ hạ tầng cùng lúc nâng pin (patch ngoài: `.review/chart-2.0/external-patches/`).
++     App (`orders-api`, `grafana`): không ảnh hưởng.
++  2. `kubeVersion: ">=1.30.0-0"` (từ `>=1.25.0-0`): mọi env đang ở 1.30.0.
++  3. Từ D63: `extraPodSpec` allowlist; cấm `hostPath`; cấm Pod/controller trong `extraObjects`; HPA utilization cần request;
++     PDB cấm cho DaemonSet; port Ingress/HTTPRoute phải có trong Service.
++- **Cờ hạ tầng là quyết định của lớp platform**: chỉ helmfile của repo platform đặt (không có `_platform/enforced` trong repo
++  hiện tại); helmfile của k8s-deploy/k8s-platform-service từ chối khóa `platform` trong values của app/service (patch ngoài).
++  Lớp chặn thứ hai (Kyverno/VAP) ở followups.
++- **Rollback**: pin version cũ trong `environments/<env>.yaml` (patch cờ tự tắt với chart 1.x). Source: `.review/chart-2.0/backup-1.5.0/`
++  + `steps/*.patch`.

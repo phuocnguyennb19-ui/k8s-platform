@@ -1,0 +1,13 @@
+# kind cluster kp-test-130 (fix-deploy-2.1 R1): one node, no platform components. NodePort 30080 of ingress-nginx is
+# published on 127.0.0.1:18130 so Ingress hosts *.localtest.me resolve to it without /etc/hosts.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    labels:
+      topology.kubernetes.io/zone: kp-zone-a
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 18130
+        listenAddress: "127.0.0.1"
+        protocol: TCP

@@ -1,0 +1,1 @@
+after P5: chart 1.4.1 (current pins) vs before-apply render: 10 differing of       12; chart 2.0 vs baseline-2.0 (patched sim): 10 differing

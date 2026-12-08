@@ -1,0 +1,163 @@
+diff -ruN a/charts/universal-app/CHANGELOG.md b/charts/universal-app/CHANGELOG.md
+--- a/charts/universal-app/CHANGELOG.md
++++ b/charts/universal-app/CHANGELOG.md
+@@ -81,6 +81,18 @@
+    - **Self-check**: `ingress.hosts[i].paths[j].port ... is not a port ... of Service <name>`.
+    - **Fix**: use a declared port, or set `paths[].service` when the backend is another Service.
+ 
++8. **`externalIPs` is refused** on every Service the chart renders (`service`, `workers.<key>.service`) and on Services
++   in `extraObjects`, in both modes (CVE-2020-8554: whoever sets `externalIPs` intercepts traffic to those IPs inside the
++   cluster). In the `app` mode, a Service in `extraObjects` must also be `ClusterIP` (headless included): `NodePort`,
++   `LoadBalancer` and `ExternalName` fail. The chart's own `service.type` is unchanged.
++   - **Who is affected**: values with `service.externalIPs` or Services in `extraObjects`. Platform: none (inventory
++     2026-11-27: no `externalIPs` anywhere, no Service in any `extraObjects`; the only LoadBalancer is the upstream
++     ingress-nginx chart).
++   - **Self-check**: `Service <name> sets externalIPs, which the chart refuses`, `extraObjects[<i>] is a Service with
++     spec.externalIPs`, `extraObjects[<i>] is a Service of type <type>`.
++   - **Fix**: expose through the chart's `service` (`type: LoadBalancer`/`NodePort`), `ingress` or `httpRoute`; never
++     `externalIPs`.
++
+ ### Added
+ 
+ - `platform.extraObjects.mode` (`app` | `infrastructure`, default `app`). Not rendered.
+diff -ruN a/charts/universal-app/README.md b/charts/universal-app/README.md
+--- a/charts/universal-app/README.md
++++ b/charts/universal-app/README.md
+@@ -169,7 +169,7 @@
+ | `service.type` | enum | `ClusterIP` | `ClusterIP`, `NodePort`, `LoadBalancer`. |
+ | `service.ports` | list | `http: 80 → http` | `name`, `port`, `targetPort` (default: name), `protocol`, `nodePort`, `appProtocol`. |
+ | `service.annotations` | map | `{}` | e.g. cloud load balancer settings. |
+-| `service.clusterIP`, `loadBalancerClass`, `loadBalancerSourceRanges`, `externalTrafficPolicy`, `internalTrafficPolicy`, `sessionAffinity`, `sessionAffinityConfig`, `publishNotReadyAddresses`, `externalIPs`, `trafficDistribution`, `ipFamilyPolicy`, `ipFamilies` | various | unset | Passed through to the Service spec. |
++| `service.clusterIP`, `loadBalancerClass`, `loadBalancerSourceRanges`, `externalTrafficPolicy`, `internalTrafficPolicy`, `sessionAffinity`, `sessionAffinityConfig`, `publishNotReadyAddresses`, `trafficDistribution`, `ipFamilyPolicy`, `ipFamilies` | various | unset | Passed through to the Service spec. `service.externalIPs` (and on worker Services) fails the render since 2.0.0 (CVE-2020-8554). |
+ | `ingress.enabled` | bool | `false` | Ingress `<fullname>`. Needs `service.enabled`. |
+ | `ingress.className` | string | `""` | `ingressClassName`; empty uses the cluster's default IngressClass. |
+ | `ingress.annotations` | map | `{}` | Controller-specific settings. |
+@@ -248,14 +248,14 @@
+ 
+ | Mode | Kinds | Namespace |
+ |---|---|---|
+-| `app` (default) | `ConfigMap`, `Secret` (not type `kubernetes.io/service-account-token`), `Service`, `ServiceAccount`, `PersistentVolumeClaim`, `NetworkPolicy` (networking.k8s.io), `ExternalSecret`, `SecretStore` (external-secrets.io) | `metadata.namespace`, if set, must be the release namespace |
++| `app` (default) | `ConfigMap`, `Secret` (not type `kubernetes.io/service-account-token`), `Service` (`ClusterIP` only, headless included), `ServiceAccount`, `PersistentVolumeClaim`, `NetworkPolicy` (networking.k8s.io), `ExternalSecret`, `SecretStore` (external-secrets.io) | `metadata.namespace`, if set, must be the release namespace |
+ | `infrastructure` | the app kinds plus `Namespace`, `Role`, `RoleBinding`, `ClusterRole`, `ClusterRoleBinding` (rbac.authorization.k8s.io), `ValidatingAdmissionPolicy`, `ValidatingAdmissionPolicyBinding` (admissionregistration.k8s.io), `ClusterIssuer` (cert-manager.io) | any |
+ 
+ Refused in `app` mode, with a dedicated message: RBAC (use `rbac.rules` / `rbac.clusterRoles`), webhooks and admission
+ policies, `CustomResourceDefinition`, cluster-scoped kinds, and kinds not listed (custom resources that create pods, such
+ as KEDA `ScaledJob` or Argo `Rollout`, included). Refused in both modes: `Pod`, `PodTemplate`, `ReplicationController`,
+ `ReplicaSet`, `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, and `Secret`s of type
+-`kubernetes.io/service-account-token`. The `infrastructure` mode exists for the platform's object-carrier releases
++`kubernetes.io/service-account-token`, and Services with `spec.externalIPs` (CVE-2020-8554). The `infrastructure` mode exists for the platform's object-carrier releases
+ (`namespaces-*`, `platform-rbac`, `platform-vap`, `cluster-issuers`): their helmfile sets it; application values never do
+ (the platform helmfiles refuse a `platform` key in application values).
+ 
+diff -ruN a/charts/universal-app/docs/upgrade-2.0.md b/charts/universal-app/docs/upgrade-2.0.md
+--- a/charts/universal-app/docs/upgrade-2.0.md
++++ b/charts/universal-app/docs/upgrade-2.0.md
+@@ -23,6 +23,12 @@
+ - `<repo>--02-pin-2.0.0-dev-staging.patch`: `appChart.version` 1.4.1 → 2.0.0 in `environments/dev.yaml` and
+   `environments/staging.yaml`. Prod is not included.
+ 
++## Also refused since 2.0.0: externalIPs and Service types
++
++`externalIPs` fails on every Service of the chart and in `extraObjects` (both modes); in the `app` mode a Service in
++`extraObjects` must be `ClusterIP` (headless included). No platform consumer uses either (checked 2026-11-27).
++Self-check: `grep -rn -e externalIPs -e 'kind: Service' deploy/<env> services/<env>`.
++
+ ## Required order
+ 
+ 1. Merge patch **01** in k8s-cluster-infra, k8s-platform-service and k8s-deploy (no output change while the pin is 1.x).
+diff -ruN a/charts/universal-app/templates/_helpers.tpl b/charts/universal-app/templates/_helpers.tpl
+--- a/charts/universal-app/templates/_helpers.tpl
++++ b/charts/universal-app/templates/_helpers.tpl
+@@ -487,13 +487,15 @@
+ {{- define "universal-app.service" -}}
+ {{- $svc := .svc -}}
+ {{- if not $svc.ports }}{{ fail (printf "universal-app: Service %s needs at least one port (ports)" .name) }}{{ end -}}
++{{- /* CVE-2020-8554: whoever creates a Service with externalIPs can intercept traffic to those IPs inside the cluster. */ -}}
++{{- if $svc.externalIPs }}{{ fail (printf "universal-app: Service %s sets externalIPs, which the chart refuses (CVE-2020-8554: it intercepts traffic to those IPs cluster-wide); expose it with type LoadBalancer, ingress or httpRoute" .name) }}{{ end -}}
+ apiVersion: v1
+ kind: Service
+ metadata:
+   {{- include "universal-app.metadata" (dict "root" .root "name" .name "component" .component "labels" $svc.labels "annotations" $svc.annotations "version" .version) | nindent 2 }}
+ spec:
+   type: {{ $svc.type | default "ClusterIP" }}
+-  {{- with include "universal-app.pick" (dict "from" $svc "keys" (list "clusterIP" "loadBalancerClass" "loadBalancerSourceRanges" "externalTrafficPolicy" "internalTrafficPolicy" "sessionAffinity" "sessionAffinityConfig" "publishNotReadyAddresses" "externalIPs" "ipFamilyPolicy" "ipFamilies" "trafficDistribution")) }}
++  {{- with include "universal-app.pick" (dict "from" $svc "keys" (list "clusterIP" "loadBalancerClass" "loadBalancerSourceRanges" "externalTrafficPolicy" "internalTrafficPolicy" "sessionAffinity" "sessionAffinityConfig" "publishNotReadyAddresses" "ipFamilyPolicy" "ipFamilies" "trafficDistribution")) }}
+   {{- . | nindent 2 }}
+   {{- end }}
+   ports:
+diff -ruN a/charts/universal-app/templates/extra-objects.yaml b/charts/universal-app/templates/extra-objects.yaml
+--- a/charts/universal-app/templates/extra-objects.yaml
++++ b/charts/universal-app/templates/extra-objects.yaml
+@@ -46,6 +46,14 @@
+ {{- fail (printf "universal-app: %s, which is not in the extraObjects allowlist of an application release (%s); use the chart's own values for workloads, Services, config and RBAC, or ask the platform team to review the kind" $what (join ", " $appKinds)) }}
+ {{- end }}
+ {{- end }}
++{{- /* Services: externalIPs never (CVE-2020-8554), in both modes; app mode only ClusterIP, headless included. */}}
++{{- if eq $key "Service" }}
++{{- if dig "spec" "externalIPs" list $o }}{{ fail (printf "universal-app: extraObjects[%d] is a Service with spec.externalIPs, which the chart refuses (CVE-2020-8554: it intercepts traffic to those IPs cluster-wide); use type LoadBalancer, ingress or httpRoute of the chart" $i) }}{{ end }}
++{{- $stype := toString (dig "spec" "type" "ClusterIP" $o) }}
++{{- if and (eq $mode "app") (ne $stype "ClusterIP") }}
++{{- fail (printf "universal-app: extraObjects[%d] is a Service of type %s; an application release adds only ClusterIP Services (headless included) through extraObjects; expose the workload with the chart's service (type NodePort/LoadBalancer), ingress or httpRoute" $i $stype) }}
++{{- end }}
++{{- end }}
+ {{- /* A Secret of this type makes the token controller mint a long-lived token for any ServiceAccount it names. */}}
+ {{- if and (eq $key "Secret") (eq (toString (dig "type" "" $o)) "kubernetes.io/service-account-token") }}
+ {{- fail (printf "universal-app: extraObjects[%d] is a Secret of type kubernetes.io/service-account-token, which mints a long-lived ServiceAccount token; use the projected token of the pod's ServiceAccount instead" $i) }}
+diff -ruN a/charts/universal-app/tests/validate.sh b/charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh
++++ b/charts/universal-app/tests/validate.sh
+@@ -181,6 +181,15 @@
+ expect_fail "infra mode: ClusterSecretStore not listed" "which is not in the infrastructure-mode allowlist"        "${INFRA[@]}" --set-json "$(eo external-secrets.io/v1 ClusterSecretStore)"
+ expect_fail "schema: unknown extraObjects mode"         "/platform/extraObjects/mode"                              --set platform.extraObjects.mode=all
+ expect_fail "unknown mode without schema"               "platform.extraObjects.mode must be app or infrastructure" --skip-schema-validation --set platform.extraObjects.mode=all --set-json "$(eo v1 ConfigMap)"
++# 2.0.0 P1: externalIPs never (chart Services and extraObjects, both modes); app-mode extraObjects Services are ClusterIP only.
++svc_eo() { printf 'extraObjects=[{"apiVersion":"v1","kind":"Service","metadata":{"name":"s"},"spec":{%s"ports":[{"port":80}]}}]' "$1"; }
++expect_fail "service externalIPs"                      "Service demo sets externalIPs, which the chart refuses"   --set service.enabled=true --set 'service.externalIPs={203.0.113.10}'
++expect_fail "worker service externalIPs"               "Service demo-w sets externalIPs"                           --set 'workers.w.command={a}' --set workers.w.service.enabled=true --set 'workers.w.service.ports[0].name=m' --set 'workers.w.service.ports[0].port=9' --set 'workers.w.service.externalIPs={203.0.113.10}'
++expect_fail "extraObjects Service externalIPs (app)"   "is a Service with spec.externalIPs"                        --set-json "$(svc_eo '"externalIPs":["203.0.113.10"],')"
++expect_fail "extraObjects Service externalIPs (infra)" "is a Service with spec.externalIPs"                        --set platform.extraObjects.mode=infrastructure --set-json "$(svc_eo '"externalIPs":["203.0.113.10"],')"
++expect_fail "extraObjects Service NodePort (app)"      "is a Service of type NodePort; an application release adds only ClusterIP" --set-json "$(svc_eo '"type":"NodePort",')"
++expect_fail "extraObjects Service LoadBalancer (app)"  "is a Service of type LoadBalancer"                         --set-json "$(svc_eo '"type":"LoadBalancer",')"
++expect_fail "extraObjects Service ExternalName (app)"  "is a Service of type ExternalName"                         --set-json "$(svc_eo '"type":"ExternalName","externalName":"db.example.com",')"
+ # 1.5.0 C2: a Utilization target needs the request on container app (main and workers), unless allowMissingRequests.
+ expect_fail "HPA cpu target without cpu request"      "autoscaling scales on cpu utilization but container app has no deployment.resources.requests.cpu" --set autoscaling.enabled=true
+ expect_fail "HPA without metrics (K8s default cpu)"   "autoscaling scales on cpu utilization"            --set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=null
+@@ -367,6 +376,13 @@
+   expect_render "infra mode: platform kinds render" "$eo_kinds" "ClusterIssuer,ClusterRole,ClusterRoleBinding,ConfigMap,Namespace,Role,RoleBinding,ValidatingAdmissionPolicy,ValidatingAdmissionPolicyBinding" "${INFRA[@]}" --set-json "$INFRA_EO"
+   expect_render "app mode: explicit mode=app" "$eo_kinds" "ConfigMap" --set platform.extraObjects.mode=app --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo"}}]'
+   expect_render "mode flag never rendered" '[.. | select(tag == "!!str" and . == "infrastructure")] | length' "0" "${INFRA[@]}" --set-json "$INFRA_EO"
++
++  # 2.0.0 P1: what still renders.
++  svc_type='[select(.kind == "Service" and .metadata.name == "s") | (.spec.type // "ClusterIP") + "/" + (.spec.clusterIP // "-")] | join(",")'
++  expect_render "extraObjects Service ClusterIP (app)"  "$svc_type" "ClusterIP/-"    --set-json "$(svc_eo '')"
++  expect_render "extraObjects Service headless (app)"   "$svc_type" "ClusterIP/None" --set-json "$(svc_eo '"clusterIP":"None",')"
++  expect_render "extraObjects Service NodePort (infra)" "$svc_type" "NodePort/-"     --set platform.extraObjects.mode=infrastructure --set-json "$(svc_eo '"type":"NodePort",')"
++  expect_render "chart Service LoadBalancer unchanged"  'select(.kind == "Service") | .spec.type + "/" + (.spec | has("externalIPs") | tostring)' "LoadBalancer/false" --set service.enabled=true --set service.type=LoadBalancer
+ 
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+diff -ruN a/charts/universal-app/values.schema.json b/charts/universal-app/values.schema.json
+--- a/charts/universal-app/values.schema.json
++++ b/charts/universal-app/values.schema.json
+@@ -562,7 +562,7 @@
+           "sessionAffinity": {"enum": ["None", "ClientIP"]},
+           "sessionAffinityConfig": {"type": "object"},
+           "publishNotReadyAddresses": {"type": "boolean"},
+-          "externalIPs": {"type": "array", "items": {"type": "string"}},
++          "externalIPs": {"type": "array", "items": {"type": "string"}, "description": "Refused since 2.0.0 (CVE-2020-8554): a non-empty list fails the render."},
+           "ipFamilyPolicy": {"enum": ["SingleStack", "PreferDualStack", "RequireDualStack"]},
+           "ipFamilies": {"type": "array", "items": {"enum": ["IPv4", "IPv6"]}},
+           "trafficDistribution": {"type": "string"}
+diff -ruN a/charts/universal-app/values.yaml b/charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml
++++ b/charts/universal-app/values.yaml
+@@ -329,7 +329,8 @@
+       protocol: TCP
+   # Optional pass-through fields: clusterIP, loadBalancerClass, loadBalancerSourceRanges,
+   # externalTrafficPolicy, internalTrafficPolicy, sessionAffinity, sessionAffinityConfig,
+-  # publishNotReadyAddresses, externalIPs, ipFamilyPolicy, ipFamilies, trafficDistribution (K8s >= 1.31).
++  # publishNotReadyAddresses, ipFamilyPolicy, ipFamilies, trafficDistribution (K8s >= 1.31). `externalIPs` fails the render
++  # (2.0.0, CVE-2020-8554).
+ 
+ ingress:
+   # -- Render Ingress `<fullname>` (networking.k8s.io/v1). Needs `service.enabled` and an ingress controller.

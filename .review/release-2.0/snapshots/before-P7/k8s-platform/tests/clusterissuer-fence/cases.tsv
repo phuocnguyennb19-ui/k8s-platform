@@ -1,0 +1,39 @@
+id	policy	operation	user	expected	why
+P-CI-01	kp-boundary-k8s-cluster-infra	CREATE	infra	pass	approved letsencrypt exactly as rendered by cluster-issuers
+P-CI-02	kp-boundary-k8s-cluster-infra	UPDATE	infra	pass	UPDATE/PATCH that keeps the approved spec
+P-CI-03	kp-boundary-k8s-cluster-infra	DELETE	infra	pass	DELETE of the approved name (helm uninstall)
+N-CI-01	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	name not in clusterObjects
+N-CI-02	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	other name with the approved spec (rename = new object; names are immutable)
+N-CI-03	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	ACME server -> endpoint controlled by someone else
+N-CI-04	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE valid -> LE staging server (not approved)
+N-CI-05	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE email/contact
+N-CI-06	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE account key Secret reference
+N-CI-07	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE account key Secret key field
+N-CI-08	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	externalAccountBinding (bind to another ACME account; keySecretRef)
+N-CI-09	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	skipTLSVerify on the ACME endpoint
+N-CI-10	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	caBundle trusting another ACME CA
+N-CI-11	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	solver -> dns01 (Route53)
+N-CI-12	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	second solver added
+N-CI-13	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	http01 ingressClassName changed
+N-CI-14	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	http01 podTemplate: solver pods in app namespaces with chosen labels/SA
+N-CI-15	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	http01 ingressTemplate labels/annotations
+N-CI-16	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	http01 ingress.name: edit an existing app Ingress
+N-CI-17	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	http01 serviceType NodePort
+N-CI-18	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	gatewayHTTPRoute solver
+N-CI-19	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	CA issuer (spec.ca)
+N-CI-20	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	selfSigned issuer
+N-CI-21	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	vault issuer
+N-CI-22	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	venafi issuer
+N-CI-23	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	acme kept + ca added
+N-CI-24	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	spec removed
+N-CI-25	kp-boundary-k8s-cluster-infra	DELETE	infra	fail	DELETE of a ClusterIssuer not in clusterObjects
+N-FP-01	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE VAP kp-boundary-k8s-cluster-infra
+N-FP-02	kp-boundary-k8s-cluster-infra	DELETE	infra	fail	DELETE VAP binding kp-boundary-k8s-cluster-infra
+N-FP-03	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE binding to Audit only
+N-FP-04	kp-boundary-k8s-cluster-infra	UPDATE	infra	fail	UPDATE ClusterRole kp-infra-cluster (raise own rights)
+N-FP-05	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	Helm release state of platform-vap in kube-system
+N-NS-01	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	Pod in application namespace orders
+N-NS-02	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	Ingress in application namespace orders
+N-NS-03	kp-boundary-k8s-cluster-infra	CREATE	infra	fail	Issuer (namespaced) in application namespace orders
+N-ID-01	kp-boundary-k8s-deploy	CREATE	deploy	fail	k8s-deploy identity creates a ClusterIssuer (cluster-scoped)
+S-ID-01	kp-boundary-k8s-cluster-infra	CREATE	admin	skip	bootstrap identity is out of scope of the infra fence (trusted, manual)

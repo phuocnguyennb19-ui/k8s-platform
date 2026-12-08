@@ -1,0 +1,25 @@
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "-11"
+  labels:
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+  name: orders-api-secrets
+  namespace: kp-test
+spec:
+  provider:
+    aws:
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: orders-api-secrets
+      region: ap-southeast-1
+      service: SecretsManager

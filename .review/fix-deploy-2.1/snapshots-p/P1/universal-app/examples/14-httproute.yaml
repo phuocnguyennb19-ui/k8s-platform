@@ -1,0 +1,19 @@
+# 14. Gateway API HTTPRoute instead of (or next to) an Ingress. Needs the Gateway API CRDs and a controller.
+image:
+  repository: ghcr.io/example/web
+  tag: "2.3.1"
+service:
+  enabled: true
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+  hostnames:
+    - web.example.com
+deployment:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+  readinessProbe:
+    httpGet: {path: /ready, port: http}

@@ -1,0 +1,26 @@
+{
+ "apiVersion": "policy/v1",
+ "kind": "PodDisruptionBudget",
+ "metadata": {
+  "name": "vanilla-full",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/component": "main",
+   "app.kubernetes.io/instance": "vanilla-full",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "vanilla-full",
+   "app.kubernetes.io/version": "6.9.2",
+   "helm.sh/chart": "universal-app-2.1.0"
+  }
+ },
+ "spec": {
+  "minAvailable": 1,
+  "selector": {
+   "matchLabels": {
+    "app.kubernetes.io/component": "main",
+    "app.kubernetes.io/instance": "vanilla-full",
+    "app.kubernetes.io/name": "vanilla-full"
+   }
+  }
+ }
+}

@@ -1,0 +1,2 @@
+NAME                           READY
+kyverno-admission-controller   1

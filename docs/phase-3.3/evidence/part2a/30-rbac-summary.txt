@@ -1,0 +1,90 @@
+## Roles/ClusterRoles
+### ClusterRole -/kp-read
+   | pods,pods/log,services,endpoints,configmaps,serviceaccounts,persistentvolumeclaims,events,namespaces,resourcequotas,limitranges | get,list,watch
+  apps | deployments,statefulsets,daemonsets,replicasets,controllerrevisions | get,list,watch
+  batch | jobs,cronjobs | get,list,watch
+  autoscaling | horizontalpodautoscalers | get,list,watch
+  policy | poddisruptionbudgets | get,list,watch
+  networking.k8s.io | ingresses,ingressclasses,networkpolicies | get,list,watch
+  discovery.k8s.io | endpointslices | get,list,watch
+  gateway.networking.k8s.io | httproutes,gateways | get,list,watch
+  monitoring.coreos.com | servicemonitors,podmonitors,prometheusrules,prometheuses,alertmanagers | get,list,watch
+  external-secrets.io | externalsecrets,secretstores | get,list,watch
+  rbac.authorization.k8s.io | roles,rolebindings | get,list,watch
+  storage.k8s.io | storageclasses | get,list,watch
+### ClusterRole -/kp-app-writer
+   | configmaps,secrets,services,serviceaccounts,persistentvolumeclaims | get,list,watch,create,update,patch,delete
+  apps | deployments,statefulsets,daemonsets | get,list,watch,create,update,patch,delete
+  batch | jobs,cronjobs | get,list,watch,create,update,patch,delete
+  autoscaling | horizontalpodautoscalers | get,list,watch,create,update,patch,delete
+  policy | poddisruptionbudgets | get,list,watch,create,update,patch,delete
+  networking.k8s.io | ingresses,networkpolicies | get,list,watch,create,update,patch,delete
+  gateway.networking.k8s.io | httproutes | get,list,watch,create,update,patch,delete
+  monitoring.coreos.com | servicemonitors | get,list,watch,create,update,patch,delete
+  external-secrets.io | externalsecrets,secretstores | get,list,watch,create,update,patch,delete
+  rbac.authorization.k8s.io | roles,rolebindings | get,list,watch,create,update,patch,delete
+### ClusterRole -/kp-app-reader
+   | secrets | get,list,watch
+### ClusterRole -/kp-namespace-writer
+   | namespaces | get,list,watch,create,update,patch
+  networking.k8s.io | networkpolicies | get,list,watch,create,update,patch,delete
+### ClusterRole -/kp-rolebinding-writer
+  rbac.authorization.k8s.io | rolebindings | get,list,watch,create,update,patch,delete
+  rbac.authorization.k8s.io | clusterroles | bind | names=2
+### ClusterRole -/kp-infra-writer
+   | configmaps,secrets,services,serviceaccounts,persistentvolumeclaims | get,list,watch,create,update,patch,delete
+  apps | deployments,statefulsets,daemonsets | get,list,watch,create,update,patch,delete
+  batch | jobs,cronjobs | get,list,watch,create,update,patch,delete
+  policy | poddisruptionbudgets | get,list,watch,create,update,patch,delete
+  networking.k8s.io | ingresses,networkpolicies | get,list,watch,create,update,patch,delete
+  rbac.authorization.k8s.io | roles,rolebindings | get,list,watch,create,update,patch,delete
+  rbac.authorization.k8s.io | roles | escalate,bind
+  monitoring.coreos.com | alertmanagers,prometheuses,prometheusrules,servicemonitors,podmonitors | get,list,watch,create,update,patch,delete
+  coordination.k8s.io | leases | get,list,watch
+### ClusterRole -/kp-infra-cluster
+   | namespaces | get,list,watch,create,update,patch
+  rbac.authorization.k8s.io | rolebindings | get,list,watch,create,update,patch,delete
+  rbac.authorization.k8s.io | clusterroles | bind | names=2
+  apiextensions.k8s.io | customresourcedefinitions | get,list,watch,create
+  rbac.authorization.k8s.io | clusterroles,clusterrolebindings | get,list,watch,create
+  admissionregistration.k8s.io | validatingwebhookconfigurations,mutatingwebhookconfigurations | get,list,watch,create
+  networking.k8s.io | ingressclasses | get,list,watch,create
+  rbac.authorization.k8s.io | clusterroles | escalate
+  apiextensions.k8s.io | customresourcedefinitions | update,patch | names=41
+  rbac.authorization.k8s.io | clusterroles | update,patch,delete,bind | names=26
+  rbac.authorization.k8s.io | clusterrolebindings | update,patch,delete | names=20
+  admissionregistration.k8s.io | validatingwebhookconfigurations | update,patch,delete | names=5
+  admissionregistration.k8s.io | mutatingwebhookconfigurations | update,patch,delete | names=2
+  networking.k8s.io | ingressclasses | update,patch,delete | names=1
+### Role helmfile-infra/kp-release-home
+   | secrets | get,list,watch,create,update,patch,delete
+### Role helmfile-apps/kp-release-home
+   | secrets | get,list,watch,create,update,patch,delete
+### Role helmfile-platform-services/kp-release-home
+   | secrets | get,list,watch,create,update,patch,delete
+### Role kube-system/kp-infra-kube-system
+   | services | get,list,watch,create
+   | services | update,patch,delete | names=5
+  rbac.authorization.k8s.io | roles,rolebindings | get,list,watch,create
+  rbac.authorization.k8s.io | roles | update,patch,delete,bind | names=2
+  rbac.authorization.k8s.io | roles | escalate
+  rbac.authorization.k8s.io | rolebindings | update,patch,delete | names=2
+## Bindings
+ClusterRoleBinding -/kp-k8s-cluster-infra-read -> ClusterRole/kp-read :: Group:kp:k8s-cluster-infra:apply
+ClusterRoleBinding -/kp-k8s-cluster-infra-cluster -> ClusterRole/kp-infra-cluster :: Group:kp:k8s-cluster-infra:apply
+ClusterRoleBinding -/kp-k8s-cluster-infra-plan -> ClusterRole/kp-read :: Group:kp:k8s-cluster-infra:plan
+ClusterRoleBinding -/kp-k8s-deploy-read -> ClusterRole/kp-read :: Group:kp:k8s-deploy:apply
+ClusterRoleBinding -/kp-k8s-deploy-namespaces -> ClusterRole/kp-namespace-writer :: Group:kp:k8s-deploy:apply
+ClusterRoleBinding -/kp-k8s-deploy-rolebindings -> ClusterRole/kp-rolebinding-writer :: Group:kp:k8s-deploy:apply
+ClusterRoleBinding -/kp-k8s-deploy-plan-read -> ClusterRole/kp-read :: Group:kp:k8s-deploy:plan
+ClusterRoleBinding -/kp-k8s-platform-service-read -> ClusterRole/kp-read :: Group:kp:k8s-platform-service:apply
+ClusterRoleBinding -/kp-k8s-platform-service-namespaces -> ClusterRole/kp-namespace-writer :: Group:kp:k8s-platform-service:apply
+ClusterRoleBinding -/kp-k8s-platform-service-rolebindings -> ClusterRole/kp-rolebinding-writer :: Group:kp:k8s-platform-service:apply
+ClusterRoleBinding -/kp-k8s-platform-service-plan-read -> ClusterRole/kp-read :: Group:kp:k8s-platform-service:plan
+RoleBinding helmfile-infra/kp-release-home-apply -> Role/kp-release-home :: Group:kp:k8s-cluster-infra:apply
+RoleBinding helmfile-infra/kp-release-home-plan -> ClusterRole/kp-app-reader :: Group:kp:k8s-cluster-infra:plan
+RoleBinding helmfile-apps/kp-release-home-apply -> Role/kp-release-home :: Group:kp:k8s-deploy:apply
+RoleBinding helmfile-apps/kp-release-home-plan -> ClusterRole/kp-app-reader :: Group:kp:k8s-deploy:plan
+RoleBinding helmfile-platform-services/kp-release-home-apply -> Role/kp-release-home :: Group:kp:k8s-platform-service:apply
+RoleBinding helmfile-platform-services/kp-release-home-plan -> ClusterRole/kp-app-reader :: Group:kp:k8s-platform-service:plan
+RoleBinding kube-system/kp-infra-kube-system -> Role/kp-infra-kube-system :: Group:kp:k8s-cluster-infra:apply

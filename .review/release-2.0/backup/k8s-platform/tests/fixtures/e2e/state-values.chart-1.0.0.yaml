@@ -1,0 +1,8 @@
+# Scenario g (per-env chart version): staging/prod keep universal-app 1.0.0.
+# Path is relative to the repo COPY (.tmp/e2e/k8s-platform); e2e.sh creates .tmp/e2e/charts/<version>/universal-app.
+# Used WITHOUT APP_CHART, so the real appChart.chart/version mechanism of helmfile.yaml.gotmpl is exercised.
+# Keys nest under `environment:` (k8s-platform schemas/environment.yaml).
+environment:
+  appChart:
+    chart: ../charts/1.0.0/universal-app
+    version: 1.0.0

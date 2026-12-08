@@ -1,0 +1,2 @@
+worker: spread selector component=main, pod component=main, QUEUE_SIZE=1000000
+worker-bg: spread selector component=worker-bg, pod component=worker-bg, QUEUE_SIZE=2500000

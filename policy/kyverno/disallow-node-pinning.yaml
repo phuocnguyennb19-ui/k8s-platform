@@ -1,0 +1,65 @@
+# Chart 2.0.0 followup (D64/D65): pod của repo consumer không tự chọn node hay scheduler. nodeName bỏ qua scheduler,
+# nodeSelector, affinity và taint NoSchedule; schedulerName giao pod cho scheduler khác. Universal-app không còn đường
+# nào đặt hai field này (extraPodSpec allowlist), policy này chặn mọi nguồn khác trong manifest đã render (chart khác,
+# extraObjects của chart khác). Kiểm pod spec của Pod và mọi controller (template / jobTemplate), như disallow-privileged-pods.
+#
+# Admission (P-1, FU-REPORT 2026-12-01; chứng minh trên kp-p31-disposable):
+#   (a) API server điền mặc định schedulerName: default-scheduler TRƯỚC webhook → cho phép giá trị đó (và khi vắng).
+#   (b) Pod đã được scheduler gán có nodeName; Job controller gỡ finalizer bằng Pod UPDATE → Pod chỉ kiểm ở CREATE.
+#   (c) Background scan thấy nodeName trên mọi Pod đang chạy → tắt background (CI dùng kyverno CLI, không bị ảnh hưởng).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-node-pinning
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]          # P-1(b): Pod đã lên lịch luôn có nodeName; Pod UPDATE (gỡ finalizer Job) bị chặn
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
+  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
+  matchConditions:
+    - name: not-being-deleted
+      expression: "!has(object.metadata.deletionTimestamp)"
+  # Rule cho controller viết tường minh ở matchConstraints; tắt autogen để Kyverno không sinh thêm rule trùng
+  # (status.autogen rỗng trên Kyverno 1.20, khóa lại cho các bản sau).
+  autogen:
+    podControllers:
+      controllers: []
+  validationActions: [Deny]
+  variables:
+    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
+    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
+    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
+    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
+    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
+    - name: inScope
+      expression: >-
+        namespaceObject == null ||
+        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
+        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+    - name: spec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        (object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec)
+  validations:
+    - expression: >-
+        !variables.inScope ||
+        (!has(variables.spec.nodeName) &&
+        variables.spec.?schedulerName.orValue('default-scheduler') == 'default-scheduler')
+      messageExpression: "object.kind + '/' + object.metadata.name + ': nodeName/schedulerName không được đặt (bỏ qua scheduler, nodeSelector, taint)'"

@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neg-untagged
+  namespace: pa-app
+  annotations:
+    policy-admission.kp/expect: require-pinned-images
+    policy-admission.kp/case: image without tag, registry port
+spec:
+  selector:
+    matchLabels:
+      app: neg-untagged
+  template:
+    metadata:
+      labels:
+        app: neg-untagged
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.example:5000/busybox
+          command:
+            - sleep
+            - "3600"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          readinessProbe:
+            exec:
+              command:
+                - "true"

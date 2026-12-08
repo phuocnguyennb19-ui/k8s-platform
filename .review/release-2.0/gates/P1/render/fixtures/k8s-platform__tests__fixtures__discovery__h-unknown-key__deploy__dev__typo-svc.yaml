@@ -1,0 +1,4 @@
+RENDER-FAILED
+Error: values don't meet the specifications of the schema(s) in the following chart(s):
+universal-app:
+- at '/deployment': additional properties 'replicaz' not allowed

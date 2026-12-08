@@ -1,0 +1,423 @@
+diff -ruN a/charts/universal-app/CHANGELOG.md b/charts/universal-app/CHANGELOG.md
+--- a/charts/universal-app/CHANGELOG.md
++++ b/charts/universal-app/CHANGELOG.md
+@@ -1,77 +1,106 @@
+ # Changelog: universal-app
+ 
+-Versions before 1.5.0 are described in `README.md` (Upgrade notes) and `docs/DECISIONS.md` of k8s-platform.
++Versions before 2.0.0 are described in `README.md` (Upgrade notes) and `docs/DECISIONS.md` of k8s-platform.
+ 
+-## 2.0.0 (unreleased)
++## 2.0.0 (2026-11-27, not yet published)
+ 
+-Review of 1.4.1 (`.review/chart-1.5/` in k8s-platform). Version 1.5.0 although some changes are stricter: decision
+-D63 in `docs/DECISIONS.md` (no platform consumer is affected: all render byte-identical except `helm.sh/chart`).
++MAJOR release (D64 in k8s-platform `docs/DECISIONS.md`): every breaking change of the 1.4.1 review in one version.
++1.5.0 was prepared (D63) but never published; its changes are part of 2.0.0. Step-by-step upgrade from 1.4.x:
++[`docs/upgrade-2.0.md`](docs/upgrade-2.0.md).
+ 
+-Self-check for any change below: render your values with 1.4.1 and 1.5.0 and compare.
++Self-check for any item below: render your values with the old and the new chart and compare (offline, no cluster).
+ 
+ ```bash
++export KUBECONFIG=/dev/null
+ helm template <app> oci://<registry>/universal-app --version 1.4.1 -n <ns> -f values.yaml > old.yaml
+-helm template <app> oci://<registry>/universal-app --version 1.5.0 -n <ns> -f values.yaml > new.yaml
++helm template <app> oci://<registry>/universal-app --version 2.0.0 -n <ns> -f values.yaml > new.yaml
+ diff old.yaml new.yaml     # expected: helm.sh/chart, plus the items below that apply to your values
+ ```
+ 
+-### Breaking/Stricter
++Platform check (2026-11-27): the application releases of k8s-deploy (`orders-api`, `grafana`) and every fixture render
++byte-identical to 1.4.1 except `helm.sh/chart`. The six platform releases that carry objects through `extraObjects` render
++byte-identical once they set the infrastructure mode (item 1).
+ 
+-Values that rendered with 1.4.1 and now fail. Each failure names the key; nothing changes silently.
++### Breaking
+ 
+-- **`extraPodSpec` is an allowlist** (shared and per workload, every `deployment.kind`): `dnsConfig`, `dnsPolicy`,
+-  `enableServiceLinks`, `hostAliases`, `readinessGates`, `setHostnameAsFQDN`. 1.4.1 refused 14 chart-managed fields and
+-  passed everything else, including `nodeName`, `schedulerName`, `hostNetwork`, `hostPID`, `hostIPC`, `hostUsers`,
+-  `serviceAccount` (deprecated alias that bypassed the `serviceAccountName` refusal), `runtimeClassName`,
+-  `shareProcessNamespace`, `preemptionPolicy`, `ephemeralContainers`, `overhead`, `os`, `resourceClaims`, `schedulingGates`.
+-  - Self-check: `grep -rn -A20 extraPodSpec <values>`; the render fails with
+-    `extraPodSpec.<field> is not allowed in <workload>` or `... is managed by the chart; set it through its own value instead (<key>)`.
+-  - Fix: chart-managed fields → the key in the message. Other fields are not exposed; if one is really needed, ask the
+-    platform team (a dedicated, reviewed key is the way to add it).
+-- **`hostPath` volumes fail** in `volumes`, `extraVolumes` and every `<workload>.volumes`.
+-  - Self-check: `grep -rn hostPath <values>`. Fix: `persistence`, a `volumeClaimTemplate`, `emptyDir`, `configMap`,
+-    `secret` or a projected volume.
+-- **Pods and pod controllers fail in `extraObjects`** (`Pod`, `PodTemplate`, `ReplicationController`, `ReplicaSet`,
+-  `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, also inside a `List`, after `tpl`).
+-  - Self-check: `extraObjects[<i>] renders a <Kind>`. Fix: move the workload to `workers.<key>`, `jobs.<key>`,
+-    `cronJobs.<key>` or `deployment.kind`.
+-- **HPA `Utilization` target without the matching request on container `app` fails** (main and workers): the CPU/memory
+-  percentages, a `Resource` metric, a `ContainerResource` metric on `app`, or no metrics at all (Kubernetes then uses
+-  80% CPU). Such an HPA reported `missing request` and never scaled.
+-  - Self-check: `... scales on <cpu|memory> utilization but container app has no <path>.resources.requests.<res>`.
+-  - Fix: set `resources.requests.<res>`; or, when a LimitRange supplies default requests,
+-    `autoscaling.allowMissingRequests: true` (`workers.<key>.autoscaling.allowMissingRequests` for a worker).
+-- **PDB on `deployment.kind: DaemonSet` fails**: drain skips DaemonSet pods, so the PDB protected nothing.
+-  - Fix: remove `podDisruptionBudget.enabled`.
+-- **Ingress and HTTPRoute ports are checked against the chart's Service.** `ingress.hosts[].paths[].port` (when
+-  `paths[].service` is empty or the chart's Service): a number must be one of `service.ports[].port`, a name one of
+-  `service.ports[].name`. Names must be DNS-1035 labels of at most 15 characters (schema, and the template under
+-  `--skip-schema-validation`). HTTPRoute `backendRefs[].port`: a non-numeric string fails (no named ports in Gateway API);
+-  a backendRef to the chart's Service must use one of `service.ports[].port`.
+-  - Self-check: `ingress.hosts[i].paths[j].port ... is not a port ... of Service <name>`.
+-  - Fix: use a declared port, or set `paths[].service` when the backend is another Service.
++1. **`extraObjects` is an allowlist of kinds** (kind + API group), in two modes set by `platform.extraObjects.mode`.
++   - `app` (default): `ConfigMap`, `Secret` (not of type `kubernetes.io/service-account-token`), `Service`,
++     `ServiceAccount`, `PersistentVolumeClaim`, `NetworkPolicy` (networking.k8s.io), `ExternalSecret` and `SecretStore`
++     (external-secrets.io). `metadata.namespace`, when set, must be the release namespace. Everything else fails: RBAC
++     (`Role`, `RoleBinding`, `ClusterRole`, `ClusterRoleBinding`), webhooks and admission (`MutatingWebhookConfiguration`,
++     `ValidatingWebhookConfiguration`, `ValidatingAdmissionPolicy` and its binding), `CustomResourceDefinition`, every
++     cluster-scoped kind (`Namespace`, `ClusterIssuer`, `PriorityClass`...), and every kind not listed, custom resources
++     that create pods included (KEDA `ScaledJob`, Argo `Rollout`...).
++   - `infrastructure`: the app kinds plus `Namespace`, `Role`, `RoleBinding`, `ClusterRole`, `ClusterRoleBinding`,
++     `ValidatingAdmissionPolicy`, `ValidatingAdmissionPolicyBinding`, `ClusterIssuer` (cert-manager.io), in any namespace.
++     Still an allowlist. Set only by the platform layer (the helmfile of a platform repo), never in application values.
++   - Both modes: Pods and pod controllers fail (`Pod`, `PodTemplate`, `ReplicationController`, `ReplicaSet`, `Deployment`,
++     `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, also inside a `List`, after `tpl`).
++   - **Who is affected**: releases that use the chart as an object carrier: `namespaces-apps` (k8s-deploy),
++     `namespaces-services` (k8s-platform-service), `namespaces-infra`, `platform-rbac`, `platform-vap`, `cluster-issuers`
++     (k8s-cluster-infra). Application releases that keep to the kinds above are not affected.
++   - **Self-check**: `extraObjects[<i>] renders a <Kind> (<apiVersion>) ...` (the message says why and what to use), or
++     `... with metadata.namespace "<ns>", but this release deploys to "<release ns>"`.
++   - **Fix**: platform releases: set `platform: {extraObjects: {mode: infrastructure}}` from the platform helmfile **in the
++     same change** that raises the pin to 2.0.0 (chart 1.x rejects the key). Ready patches for the three platform repos switch
++     the flag on automatically with the pin (`docs/upgrade-2.0.md`). Applications: RBAC through `rbac.rules` /
++     `rbac.clusterRoles`; workloads through `deployment`, `workers`, `jobs`, `cronJobs`; drop `metadata.namespace`;
++     another kind: ask the platform team for a reviewed chart change.
++2. **Kubernetes 1.30 or newer** (`kubeVersion: ">=1.30.0-0"`, was `>=1.25.0-0`).
++   - **Who is affected**: clusters older than 1.30. Every platform environment is 1.30.0 (`environments/*.yaml`).
++   - **Self-check**: `chart requires kubeVersion: >=1.30.0-0 which is incompatible with Kubernetes v1.29...`.
++   - **Fix**: upgrade the cluster, or stay on 1.4.x there.
++3. **`extraPodSpec` is an allowlist**: `dnsConfig`, `dnsPolicy`, `enableServiceLinks`, `hostAliases`, `readinessGates`,
++   `setHostnameAsFQDN` (shared and per workload, every `deployment.kind`; checked by the template, also with
++   `--skip-schema-validation`). 1.4.1 refused 14 chart-managed fields and passed everything else, including `nodeName`,
++   `schedulerName`, `hostNetwork`, `hostPID`, `hostIPC`, `hostUsers`, `serviceAccount` (deprecated alias that bypassed the
++   `serviceAccountName` refusal), `runtimeClassName`, `shareProcessNamespace`, `preemptionPolicy`, `ephemeralContainers`,
++   `overhead`, `os`, `resourceClaims`, `schedulingGates`.
++   - **Who is affected**: values that set any other field in `extraPodSpec`. Platform: none (only `examples/09`, changed).
++   - **Self-check**: `extraPodSpec.<field> is not allowed in <workload>` or
++     `extraPodSpec.<field> is managed by the chart; set it through its own value instead (<key>)`.
++   - **Fix**: chart-managed fields → the key in the message; other fields are not exposed (a reviewed chart key is the way
++     to add one).
++4. **`hostPath` volumes fail** in `volumes`, `extraVolumes` and every `<workload>.volumes`.
++   - **Who**: values mounting node paths. Platform: none. **Self-check**: `volume "<name>" of <workload> is a hostPath volume`.
++   - **Fix**: `persistence`, a `volumeClaimTemplate`, `emptyDir`, `configMap`, `secret` or a projected volume.
++5. **HPA utilization target without the matching request on container `app` fails** (main and workers): the CPU/memory
++   percentages, a `Resource` metric, a `ContainerResource` metric on `app`, or no metrics at all (Kubernetes then uses
++   80% CPU). Such an HPA reported `missing request` and never scaled.
++   - **Who**: `autoscaling.enabled` without `resources.requests`. Platform: none.
++   - **Self-check**: `... scales on <cpu|memory> utilization but container app has no <path>.resources.requests.<res>`.
++   - **Fix**: set the request; or `autoscaling.allowMissingRequests: true` (`workers.<key>.autoscaling.allowMissingRequests`)
++     when a LimitRange supplies default requests.
++6. **PDB on `deployment.kind: DaemonSet` fails**: drain skips DaemonSet pods, so the PDB protected nothing.
++   - **Who**: DaemonSet releases with `podDisruptionBudget.enabled`. Platform: none. **Fix**: remove it.
++7. **Ingress and HTTPRoute ports are checked against the chart's Service.** `ingress.hosts[].paths[].port` (backend = the
++   chart's Service): a number must be one of `service.ports[].port`, a name one of `service.ports[].name`; names must be
++   DNS-1035 labels of at most 15 characters. HTTPRoute `backendRefs[].port`: a non-numeric string fails; a backendRef to the
++   chart's Service must use one of `service.ports[].port`.
++   - **Who**: ports that point nowhere. Platform: none (every port is `http`).
++   - **Self-check**: `ingress.hosts[i].paths[j].port ... is not a port ... of Service <name>`.
++   - **Fix**: use a declared port, or set `paths[].service` when the backend is another Service.
+ 
+ ### Added
+ 
++- `platform.extraObjects.mode` (`app` | `infrastructure`, default `app`). Not rendered.
+ - `autoscaling.allowMissingRequests` (and per worker), default `false`. Not rendered.
+ - `platform.checksumSalt` (string, at least 16 characters, no default): salts the `checksum/secret` pod annotation, which
+-  1.4.1 computed as an unsalted sha256 of the `secret` block (readable by anyone allowed to read pods). Never rendered.
+-  Unset: the 1.4.1 hash is kept (no rollout on upgrade) and the install NOTES print a warning. Setting or changing it
+-  rolls every pod that uses the chart Secret once.
+-  - Self-check: `helm template ... | grep checksum/secret` is unchanged without the salt and different with it;
+-    `helm template ... | grep -c <salt>` is 0.
+-- `templates/NOTES.txt` (the checksumSalt warning; printed by `helm install/upgrade`, not part of the manifests).
++  1.4.1 computed as an unsalted sha256 of the `secret` block. Never rendered. Unset: the 1.4.1 hash is kept (no rollout
++  on upgrade) and the install NOTES print a warning. Setting or changing it rolls every pod that uses the chart Secret once.
++- `templates/NOTES.txt` (the checksumSalt warning), `docs/upgrade-2.0.md`.
+ 
+ ### Changed
+ 
+-- A worker with its own `workers.<key>.image.tag` gets that tag as `app.kubernetes.io/version` on its Deployment,
+-  Service, HPA and PDB (1.4.1: the shared tag). Same sanitizing as before (invalid characters → `_`, at most 63
+-  characters). Not a selector label: no recreation, metadata-only change. Jobs, CronJobs and the main workload keep the
+-  shared tag.
+-  - Self-check: the only expected diff is that label on the worker's objects.
+-- `examples/09-init-sidecars.yaml` no longer sets `shareProcessNamespace` (outside the allowlist).
+-- Documentation: `podAntiAffinityPreset` of a workload replaces the shared block whole (behavior unchanged since 1.0;
+-  now documented and tested). A worker that needs the shared `topologyKey` repeats it.
++- A worker with its own `workers.<key>.image.tag` gets that tag as `app.kubernetes.io/version` on its Deployment, Service,
++  HPA and PDB (1.4.1: the shared tag). Not a selector label: metadata only, no recreation.
++- `extraObjects`: a `Secret` of type `kubernetes.io/service-account-token` fails in both modes (it mints a long-lived
++  token for the ServiceAccount it names).
++- Offline checks need no `--api-versions` for built-in APIs any more: the API checks for `autoscaling/v2`, `policy/v1` and
++  `networking.k8s.io/v1` are gone (GA on every supported Kubernetes). ServiceMonitor and HTTPRoute still need their CRD API.
++- `tests/validate.sh` runs on Kubernetes 1.30.0, 1.30.14 and 1.37.3 by default and is executable.
++- `examples/09-init-sidecars.yaml` no longer sets `shareProcessNamespace`.
++- Documentation: a workload's `podAntiAffinityPreset` replaces the shared block whole (behavior unchanged since 1.0).
+ 
+ ### Fixed
+ 
+diff -ruN a/charts/universal-app/README.md b/charts/universal-app/README.md
+--- a/charts/universal-app/README.md
++++ b/charts/universal-app/README.md
+@@ -202,6 +202,7 @@
+ | `persistence.accessModes`, `size`, `volumeMode` | list, string, enum | `[ReadWriteOnce]`, `1Gi`, `""` | PVC spec. `volumeMode: Block` attaches the claim as a raw device at `mountPath` (no `subPath`). |
+ | `persistence.keep` | bool | `true` | `helm.sh/resource-policy: keep` on the PVC. |
+ | `persistence.dataSource`, `dataSourceRef`, `selector` | object | `{}` | Restore from a VolumeSnapshot or clone a PVC; bind to labelled static PVs. |
++| `platform.extraObjects.mode` | enum | `app` | `app` or `infrastructure`; selects the `extraObjects` allowlist. Set only by the platform layer (the helmfile of a platform repo, for releases that carry platform objects), never in application values. |
+ | `platform.checksumSalt` | string (≥ 16) | unset | Platform value per environment, not per app. Prefixes the text hashed into `checksum/secret`, so the pod annotation is not an unsalted hash of the Secret values that anyone allowed to read pods can test guesses against. Never rendered. Unset: the 1.4.1 hash (no rollout on upgrade) and a warning in the install NOTES. Setting or changing it rolls every pod that uses the chart Secret once. Keep it in an encrypted per-environment file. |
+ 
+ ### Scaling and availability
+@@ -238,8 +239,26 @@
+ | `serviceMonitor.jobLabel`, `targetLabels` | string, list | `""`, `[]` | ServiceMonitor spec fields. |
+ | `serviceMonitor.endpoints` | list | `[]` | Raw endpoints replacing the default. |
+ | `serviceMonitor.labels` | map | `{}` | e.g. the label Prometheus selects ServiceMonitors by. |
+-| `extraObjects` | list | `[]` | Any objects, as maps or YAML strings, rendered through `tpl`, except Pods and pod controllers (`Pod`, `PodTemplate`, `ReplicationController`, `ReplicaSet`, `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, also inside a `List`): workloads come from `deployment`, `workers`, `jobs` and `cronJobs`, whose pod spec the chart checks. |
++| `extraObjects` | list | `[]` | Extra objects, as maps or YAML strings, rendered through `tpl`. An allowlist of kinds in two modes (`platform.extraObjects.mode`), see [extraObjects allowlist](#extraobjects-allowlist). Pods and pod controllers fail in both modes. |
+ 
++#### extraObjects allowlist
++
++Matched on kind **and** API group, after `tpl`, for every object (also inside a `List`). Anything not listed fails with a
++message that names the kind and what to use instead.
++
++| Mode | Kinds | Namespace |
++|---|---|---|
++| `app` (default) | `ConfigMap`, `Secret` (not type `kubernetes.io/service-account-token`), `Service`, `ServiceAccount`, `PersistentVolumeClaim`, `NetworkPolicy` (networking.k8s.io), `ExternalSecret`, `SecretStore` (external-secrets.io) | `metadata.namespace`, if set, must be the release namespace |
++| `infrastructure` | the app kinds plus `Namespace`, `Role`, `RoleBinding`, `ClusterRole`, `ClusterRoleBinding` (rbac.authorization.k8s.io), `ValidatingAdmissionPolicy`, `ValidatingAdmissionPolicyBinding` (admissionregistration.k8s.io), `ClusterIssuer` (cert-manager.io) | any |
++
++Refused in `app` mode, with a dedicated message: RBAC (use `rbac.rules` / `rbac.clusterRoles`), webhooks and admission
++policies, `CustomResourceDefinition`, cluster-scoped kinds, and kinds not listed (custom resources that create pods, such
++as KEDA `ScaledJob` or Argo `Rollout`, included). Refused in both modes: `Pod`, `PodTemplate`, `ReplicationController`,
++`ReplicaSet`, `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, and `Secret`s of type
++`kubernetes.io/service-account-token`. The `infrastructure` mode exists for the platform's object-carrier releases
++(`namespaces-*`, `platform-rbac`, `platform-vap`, `cluster-issuers`): their helmfile sets it; application values never do
++(the platform helmfiles refuse a `platform` key in application values).
++
+ #### extraPodSpec allowlist
+ 
+ `extraPodSpec` (shared, and in `deployment`, `workers.<key>`, `jobs.<key>`, `cronJobs.<key>`, for every `deployment.kind`)
+@@ -491,26 +510,26 @@
+ 3. Promote the new version environment by environment: dev, then staging, then prod.
+ 4. Roll back by pinning the previous version again (Git revert for Argo CD and Flux, `helm rollback` for Helm CLI).
+ 
+-### Upgrade notes: 1.5.0
++### Upgrade notes: 2.0.0
+ 
+-Review of 1.4.1 (2026-11-27). Stricter: some values that rendered with 1.4.1 now fail with a message naming the key to
+-fix. Every platform consumer and fixture renders byte-identical except the `helm.sh/chart` label (checked offline
+-before release); the only example that changed is listed below. Full list with self-checks: `CHANGELOG.md`.
++MAJOR release (2026-11-27): every breaking change of the 1.4.1 review (1.5.0 was never published). Step-by-step upgrade,
++including the order for platform releases: [`docs/upgrade-2.0.md`](docs/upgrade-2.0.md). Full list with self-checks:
++`CHANGELOG.md`. Every application of the platform and every fixture renders byte-identical to 1.4.1 except
++`helm.sh/chart`; the platform's object-carrier releases do too once they set the infrastructure mode.
+ 
++- `extraObjects` is an allowlist of kinds with two modes (`platform.extraObjects.mode`: `app` by default, `infrastructure`
++  for platform releases). Releases that render Namespaces, RBAC, admission policies or ClusterIssuers through
++  `extraObjects` must set the infrastructure mode **in the same change** that raises the pin to 2.0.0.
++- Kubernetes `>=1.30` (`kubeVersion`).
+ - `extraPodSpec` is an allowlist: `dnsConfig`, `dnsPolicy`, `enableServiceLinks`, `hostAliases`, `readinessGates`,
+-  `setHostnameAsFQDN`. Fields that 1.4.1 passed through (`nodeName`, `schedulerName`, `hostNetwork`, `hostPID`, `hostIPC`,
+-  `hostUsers`, `serviceAccount`, `runtimeClassName`, `shareProcessNamespace`, `preemptionPolicy`, `ephemeralContainers`,
+-  `overhead`, `os`, `resourceClaims`, `schedulingGates`) now fail. `examples/09` drops `shareProcessNamespace`.
++  `setHostnameAsFQDN`. `examples/09` drops `shareProcessNamespace`.
+ - `hostPath` volumes fail in every volume list; Pods and pod controllers fail in `extraObjects`.
+-- An HPA `Utilization` target needs the matching request on container `app` (new opt-out
+-  `autoscaling.allowMissingRequests`).
++- An HPA `Utilization` target needs the matching request on container `app` (opt-out `autoscaling.allowMissingRequests`).
+ - A PDB on `deployment.kind: DaemonSet` fails.
+-- Ingress `paths[].port`: a string of digits renders as `number` (1.4.1 rendered `name: "8080"`, which the API server
+-  rejects); ports of the chart's own Service must exist in `service.ports`. HTTPRoute `backendRefs[].port` likewise.
+-- A worker with its own `image.tag` labels its Deployment, Service, HPA and PDB with that `app.kubernetes.io/version`
+-  (not a selector label: no recreation).
+-- New `platform.checksumSalt`: unset keeps the 1.4.1 `checksum/secret`; setting it rolls the pods using the chart Secret
+-  once.
++- Ingress `paths[].port`: a string of digits renders as `number`; ports of the chart's own Service must exist in
++  `service.ports`. HTTPRoute `backendRefs[].port` likewise.
++- A worker with its own `image.tag` labels its objects with that `app.kubernetes.io/version` (not a selector label).
++- New `platform.checksumSalt`: unset keeps the 1.4.1 `checksum/secret`; setting it rolls the pods using the chart Secret once.
+ 
+ ### Upgrade notes: 1.4.0
+ 
+@@ -605,11 +624,11 @@
+ | Scaling | `autoscaling`, `podDisruptionBudget` (main and per worker) | HPA `autoscaling/v2`, PDB `policy/v1` |
+ | Identity | `serviceAccount`, `rbac.rules`, `rbac.clusterRoles` (namespace-scoped bindings) | ServiceAccount, Role, RoleBinding |
+ | Observability | `serviceMonitor` (relabelings, jobLabel, targetLabels, raw endpoints) | ServiceMonitor |
+-| Anything else | `extraObjects` (maps or templated strings) | as given |
++| Anything else | `extraObjects` (maps or templated strings; allowlist of kinds per mode) | as given |
+ 
+ Not modelled: pod `dnsPolicy`, `dnsConfig`, `hostAliases`, `enableServiceLinks`, `readinessGates`, `setHostnameAsFQDN`
+ (through the `extraPodSpec` allowlist); pod `runtimeClassName`, `hostUsers`, `schedulingGates`, `os`, `nodeName`,
+-`schedulerName`, host namespaces and `hostPath` volumes (not exposed since 1.5.0); container `stdin`, `tty`; Ingress
++`schedulerName`, host namespaces and `hostPath` volumes (not exposed since 2.0.0); container `stdin`, `tty`; Ingress
+ `defaultBackend` and a second Ingress; PodMonitor; GRPCRoute/TCPRoute; ClusterRole/ClusterRoleBinding (by design);
+ VerticalPodAutoscaler; a Service for Jobs.
+ 
+@@ -631,8 +650,8 @@
+ 
+ 1. `helm lint` with the defaults and with every file in `examples/`.
+ 2. `helm template` of the defaults and every example on each version, as on a cluster that serves the Gateway API and Prometheus Operator CRDs, then `kubeconform -strict` when it is installed (`brew install kubeconform`).
+-3. Invalid inputs that must fail with their message: unknown keys (top level, securityContext, podSecurityContext, probes, resources, lifecycle), bad enums, an Ingress class that is not RFC 1123, CronJob without schedule, Ingress without Service, image without tag, names over the length limit, RBAC without rules, Kubernetes 1.29, CRD-backed objects without their API, unknown anti-affinity preset, autoscaling a DaemonSet, `extraPodSpec` on a chart-managed field, Block persistence with `subPath`, a worker Service without ports, a `strategy.type` the workload kind does not accept, a field of another workload kind, Service and RoleBinding name collisions. Since 1.5.0: every `extraPodSpec` field outside the allowlist on each workload path and kind, `hostPath` volumes, Pods and pod controllers in `extraObjects`, an HPA utilization target without the matching request, a PDB on a DaemonSet, Ingress/HTTPRoute ports that are not ports of the chart's Service, a short `platform.checksumSalt`.
+-4. Value-to-manifest assertions (needs `yq`): each optional field reaches the rendered object (workingDir, volumeDevices, Service options, Job retry fields, worker Service selector, per-workload token, ClusterRole binding through RoleBinding, ServiceMonitor relabeling, PVC dataSource, StatefulSet ordinals, resizePolicy, one Service per ServiceMonitor with a StatefulSet, hook Job ServiceAccount; since 1.5.0: the `extraPodSpec` allowlist, HPA with requests or `allowMissingRequests`, each Ingress/HTTPRoute port form, worker version labels, `checksum/secret` with and without salt, the anti-affinity preset block rule).
++3. Invalid inputs that must fail with their message: unknown keys (top level, securityContext, podSecurityContext, probes, resources, lifecycle), bad enums, an Ingress class that is not RFC 1123, CronJob without schedule, Ingress without Service, image without tag, names over the length limit, RBAC without rules, Kubernetes 1.29, CRD-backed objects without their API, unknown anti-affinity preset, autoscaling a DaemonSet, `extraPodSpec` on a chart-managed field, Block persistence with `subPath`, a worker Service without ports, a `strategy.type` the workload kind does not accept, a field of another workload kind, Service and RoleBinding name collisions. Since 2.0.0: every `extraObjects` kind outside the allowlist of its mode (RBAC, admission, CRD, cluster-scoped, unknown kinds, another namespace, service-account-token Secrets), Kubernetes below 1.30, every `extraPodSpec` field outside the allowlist on each workload path and kind, `hostPath` volumes, Pods and pod controllers in `extraObjects`, an HPA utilization target without the matching request, a PDB on a DaemonSet, Ingress/HTTPRoute ports that are not ports of the chart's Service, a short `platform.checksumSalt`.
++4. Value-to-manifest assertions (needs `yq`): each optional field reaches the rendered object (workingDir, volumeDevices, Service options, Job retry fields, worker Service selector, per-workload token, ClusterRole binding through RoleBinding, ServiceMonitor relabeling, PVC dataSource, StatefulSet ordinals, resizePolicy, one Service per ServiceMonitor with a StatefulSet, hook Job ServiceAccount; since 2.0.0: the kinds each `extraObjects` mode accepts, the `extraPodSpec` allowlist, HPA with requests or `allowMissingRequests`, each Ingress/HTTPRoute port form, worker version labels, `checksum/secret` with and without salt, the anti-affinity preset block rule).
+ 5. Toggle matrix: each optional resource renders exactly when its own switch is on and nothing else is required beyond its documented dependency.
+ 6. ServiceMonitor renders when `--api-versions monitoring.coreos.com/v1` is given.
+ 
+@@ -666,7 +685,9 @@
+ | `Multi-Attach error` on a PVC | A `ReadWriteOnce` volume used by pods on two nodes during a rolling update | Use `deployment.strategy.type: Recreate` or a `ReadWriteMany` StorageClass. |
+ | HPA shows `<unknown>` targets | No metrics provider or no resource requests | Install metrics-server and set `resources.requests`. |
+ | `... scales on cpu utilization but container app has no ....resources.requests.cpu` | Utilization is a percentage of the request | Set the request; or `autoscaling.allowMissingRequests: true` when a LimitRange supplies defaults. |
+-| `extraPodSpec.<field> is not allowed in <workload>` | The field is outside the allowlist (1.5.0) | Use the key the message names, or drop the field; see [extraPodSpec allowlist](#extrapodspec-allowlist). |
++| `extraObjects[i] renders a <Kind> (...)` | The kind is outside the allowlist of the release's mode (2.0.0) | Use the value the message names; a platform release sets `platform.extraObjects.mode: infrastructure` from its helmfile ([extraObjects allowlist](#extraobjects-allowlist)). |
++| `chart requires kubeVersion: >=1.30.0-0` | The cluster is older than 1.30 (2.0.0) | Upgrade the cluster or stay on 1.4.x. |
++| `extraPodSpec.<field> is not allowed in <workload>` | The field is outside the allowlist (2.0.0) | Use the key the message names, or drop the field; see [extraPodSpec allowlist](#extrapodspec-allowlist). |
+ | `ingress.hosts[i].paths[j].port ... is not a port ... of Service` | The port is not in `service.ports` | Use a declared port name or number, or set `paths[].service` when the backend is another Service. |
+ | NetworkPolicy has no effect | The CNI does not enforce NetworkPolicy | Use a CNI that enforces it; see Prerequisites. |
+ | `401 Unauthorized` pulling the chart from ECR | Registry token expired (12 hours) or missing IAM permission | Run `helm registry login` again; check the consumer permissions above. |
+diff -ruN a/charts/universal-app/docs/upgrade-2.0.md b/charts/universal-app/docs/upgrade-2.0.md
+--- a/charts/universal-app/docs/upgrade-2.0.md
++++ b/charts/universal-app/docs/upgrade-2.0.md
+@@ -0,0 +1,80 @@
++# Upgrading universal-app from 1.4.x to 2.0.0
++
++What changed and why: [`CHANGELOG.md`](../CHANGELOG.md). Decision: D64 in k8s-platform `docs/DECISIONS.md`.
++Every command here is offline: run it with `KUBECONFIG=/dev/null` so nothing can reach a cluster by accident.
++
++## Who has to do something
++
++| Release | Repo | Change needed |
++|---|---|---|
++| Applications (`deploy/<env>/<app>`, `services/<env>/<svc>` on universal-app) | k8s-deploy, k8s-platform-service | none if the self-checks below pass (true for every app on 2026-11-27) |
++| `namespaces-apps` | k8s-deploy | infrastructure mode |
++| `namespaces-services` | k8s-platform-service | infrastructure mode |
++| `namespaces-infra`, `cluster-issuers` | k8s-cluster-infra | infrastructure mode |
++| `platform-rbac` (tier bootstrap), `platform-vap` (tier bootstrap-policy) | k8s-cluster-infra | infrastructure mode; applied by the cluster admin |
++| 4.x rollback layout (`k8s-platform/helmfile.yaml.gotmpl`, `scripts/verify.sh`, `scripts/e2e.sh`) | k8s-platform | never point it at 2.0.0: its `namespaces` release needs infrastructure mode and that layout is frozen |
++
++The platform repos get two patches each (k8s-platform `.review/chart-2.0/external-patches/`):
++
++- `<repo>--01-extraobjects-infrastructure-mode.patch`: the helmfile sets `platform.extraObjects.mode: infrastructure` on
++  its object-carrier releases **only when the chart is 2.x** (pinned `appChart.version` >= 2.0.0, or a local `APP_CHART`
++  whose schema knows the key). With chart 1.x it changes nothing, so it can be merged first, on its own. k8s-deploy and
++  k8s-platform-service also refuse a `platform` key in application values (the mode is the platform's decision).
++- `<repo>--02-pin-2.0.0-dev-staging.patch`: `appChart.version` 1.4.1 → 2.0.0 in `environments/dev.yaml` and
++  `environments/staging.yaml`. Prod is not included.
++
++## Required order
++
++1. Merge patch **01** in k8s-cluster-infra, k8s-platform-service and k8s-deploy (no output change while the pin is 1.x).
++2. Publish chart 2.0.0 (tag `universal-app-v2.0.0`).
++3. Per environment, dev first, then staging, then prod, and per repo in deploy order:
++   1. Run the checks below for that environment.
++   2. Raise the pin (patch **02**, or the Renovate MR).
++   3. k8s-cluster-infra: the admin applies `platform-rbac` (`helmfile-deploy.sh <env> bootstrap`) and then `platform-vap`
++      (`helmfile-deploy.sh <env> bootstrap-policy`); the pipeline applies `namespaces-infra` and `cluster-issuers`.
++   4. Then k8s-platform-service, then k8s-deploy.
++
++**Never raise the pin to 2.0.0 in a repo without patch 01.** Its object-carrier releases then fail to render (`extraObjects[0]
++renders a Namespace (v1), a cluster-scoped kind ...`). Nothing is applied in that case (Helmfile fails before diff/apply),
++but the pipeline is blocked until patch 01 is in. Raising the pin with patch 01 switches the mode in the same change.
++
++## Checks before raising the pin in an environment
++
++Run in each platform repo, with patch 01 applied, `<env>` = the environment, `<chart-2.0.0>` = a local copy of the chart
++(for example `../k8s-platform/charts/universal-app` at tag `universal-app-v2.0.0`), `<chart-current>` = the chart version
++the environment uses now.
++
++```bash
++export KUBECONFIG=/dev/null
++
++# 1. Cluster version: kubeVersion must be >= 1.30.0.
++grep -n '^kubeVersion' environments/<env>.yaml
++
++# 2. Same output with the new chart (only helm.sh/chart may differ), for every release of the repo.
++APP_CHART=<chart-current> helmfile -e <env> template --skip-deps > /tmp/old.yaml
++APP_CHART=<chart-2.0.0>   helmfile -e <env> template --skip-deps > /tmp/new.yaml
++diff <(sed 's/universal-app-[0-9.]*/universal-app-X/' /tmp/old.yaml) <(sed 's/universal-app-[0-9.]*/universal-app-X/' /tmp/new.yaml)
++
++# 2b. k8s-cluster-infra only: bootstrap tiers render only with an explicit selector.
++for sel in tier=bootstrap tier=bootstrap-policy; do
++  APP_CHART=<chart-current> helmfile -e <env> --selector $sel template --skip-deps > /tmp/old-$sel.yaml
++  APP_CHART=<chart-2.0.0>   helmfile -e <env> --selector $sel template --skip-deps > /tmp/new-$sel.yaml
++  diff <(sed 's/universal-app-[0-9.]*/universal-app-X/' /tmp/old-$sel.yaml) <(sed 's/universal-app-[0-9.]*/universal-app-X/' /tmp/new-$sel.yaml)
++done
++
++# 3. Application values that 2.0.0 refuses (any hit: read CHANGELOG "Breaking" for the fix).
++grep -rn -e 'platform:' -e 'hostPath' -e 'extraPodSpec' deploy/<env> services/<env> 2>/dev/null
++APP_CHART=<chart-2.0.0> helmfile -e <env> lint --skip-deps
++
++# 4. Repository validation of the platform (template, kubeconform, policy...), from the repo directory.
++APP_CHART=<chart-2.0.0> ../k8s-platform/scripts/validate-repo.sh --only schema:<env>,template:<env>,kubeconform:<env>,policy:<env> <env>
++```
++
++Prod is pinned to 1.3.0: moving it to 2.0.0 also brings the 1.4.0 changes (README "Upgrade notes: 1.4.0"). Claude does not
++run `-e prod`; the operator runs the checks above with `-e prod`.
++
++## Rollback
++
++Set `appChart.version` back to the previous version in `environments/<env>.yaml` (Git revert of patch 02). Patch 01 switches
++the mode off by itself with chart 1.x, so it can stay. Objects rendered by both versions are identical apart from
++`helm.sh/chart`, so a rollback changes no resource.
+--- a/docs/CHART.md
++++ b/docs/CHART.md
+@@ -20,7 +20,8 @@
+ │   ├── values.yaml             # default + comment "# --"
+ │   ├── values.schema.json      # chặn key lạ và kiểu sai
+ │   ├── README.md               # tài liệu chart (viết tay, được đóng gói)
+-│   ├── CHANGELOG.md            # thay đổi từ 1.5.0 (Breaking/Stricter, Added, Changed, Fixed), được đóng gói
++│   ├── CHANGELOG.md            # thay đổi từ 2.0.0 (Breaking, Added, Changed, Fixed), được đóng gói
++│   ├── docs/upgrade-2.0.md     # nâng 1.4.x → 2.0.0: thứ tự cho release hạ tầng, lệnh kiểm trước khi nâng pin
+ │   ├── .helmignore             # loại examples/, tests/ khỏi gói OCI
+ │   ├── templates/              # _helpers.tpl + một file cho mỗi loại resource + NOTES.txt (cảnh báo checksumSalt)
+ │   ├── examples/NN-*.yaml      # 17 bộ values mẫu (01-default … 17-workload-isolation)
+@@ -102,19 +103,41 @@
+ |---|---|
+ | 1. lint | `helm lint` với values mặc định và từng `examples/*.yaml`. `helm lint` không có `--api-versions`, nên example cần API của CRD (HTTPRoute, ServiceMonitor) chỉ được kiểm ở bước 2 |
+ | 2. template | `helm template --kube-version <v> --api-versions gateway.networking.k8s.io/v1 --api-versions monitoring.coreos.com/v1` cho values mặc định và 17 example, với từng version; có kubeconform thì `-strict -ignore-missing-schemas` (bỏ qua CRD; CI nạp schema CRD qua `verify-chart.sh --only kubeconform`) |
+-| 3. ca lỗi | 14 bộ values sai phải fail với đúng thông báo: key lạ, `service.type` sai, CronJob thiếu `schedule`, Ingress không có Service, image thiếu tag/digest, tên CronJob/StatefulSet quá 52 ký tự, `rbac.create` thiếu rules, Kubernetes < 1.30, ServiceMonitor/HTTPRoute khi cluster không có CRD, preset anti-affinity sai, autoscaling cho DaemonSet, `extraPodSpec` đè field chart quản lý. Từ 1.5.0 thêm: mọi field `extraPodSpec` ngoài allowlist trên từng đường (shared, deployment, worker, job, cronjob, StatefulSet, DaemonSet, cả khi `--skip-schema-validation`), volume `hostPath`, Pod/controller trong `extraObjects`, HPA utilization thiếu request, PDB cho DaemonSet, port Ingress/HTTPRoute không có trong Service, `platform.checksumSalt` ngắn |
++| 3. ca lỗi | 14 bộ values sai phải fail với đúng thông báo: key lạ, `service.type` sai, CronJob thiếu `schedule`, Ingress không có Service, image thiếu tag/digest, tên CronJob/StatefulSet quá 52 ký tự, `rbac.create` thiếu rules, Kubernetes < 1.30, ServiceMonitor/HTTPRoute khi cluster không có CRD, preset anti-affinity sai, autoscaling cho DaemonSet, `extraPodSpec` đè field chart quản lý. Từ 2.0.0 thêm: `extraObjects` ngoài allowlist theo chế độ (RBAC, admission, CRD, cluster-scoped, kind lạ, namespace khác, Secret service-account-token), Kubernetes < 1.30, mọi field `extraPodSpec` ngoài allowlist trên từng đường (shared, deployment, worker, job, cronjob, StatefulSet, DaemonSet, cả khi `--skip-schema-validation`), volume `hostPath`, Pod/controller trong `extraObjects`, HPA utilization thiếu request, PDB cho DaemonSet, port Ingress/HTTPRoute không có trong Service, `platform.checksumSalt` ngắn |
+ | 4. API tùy chọn | ServiceMonitor được render khi cluster phục vụ `monitoring.coreos.com/v1` |
+ 
+-## Ràng buộc của chart từ 1.5.0
++## Ràng buộc của chart từ 2.0.0
+ 
+-Chi tiết cho người viết values: `charts/universal-app/README.md` (mục `extraPodSpec allowlist`) và `CHANGELOG.md`.
+-Quyết định: D63.
++Chi tiết cho người viết values: `charts/universal-app/README.md` (mục `extraObjects allowlist`, `extraPodSpec allowlist`),
++`CHANGELOG.md`, hướng dẫn nâng cấp `charts/universal-app/docs/upgrade-2.0.md`. Quyết định: D63, D64.
++`kubeVersion: ">=1.30.0-0"`; `validate.sh` mặc định kiểm 1.30.0 (sàn), 1.30.14 (cluster thật cao nhất), 1.37.3 (schema
++kubeconform mới nhất).
+ 
++### extraObjects: hai chế độ
++
++| Chế độ (`platform.extraObjects.mode`) | Ai dùng | Kind cho phép (theo kind + API group) | Namespace |
++|---|---|---|---|
++| `app` (mặc định) | mọi release app/service | ConfigMap, Secret (trừ type `kubernetes.io/service-account-token`), Service, ServiceAccount, PersistentVolumeClaim, NetworkPolicy, ExternalSecret, SecretStore | nếu đặt, phải bằng namespace của release |
++| `infrastructure` | `namespaces-apps`, `namespaces-services`, `namespaces-infra`, `platform-rbac`, `platform-vap`, `cluster-issuers` | kind của `app` + Namespace, Role, RoleBinding, ClusterRole, ClusterRoleBinding, ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding, ClusterIssuer | tùy ý |
++
++- Cả hai chế độ: từ chối Pod và mọi controller tạo pod. Mọi kind ngoài danh sách bị từ chối, kể cả webhook, CRD và CRD tạo
++  pod (KEDA ScaledJob, Argo Rollout). Thêm kind = thay đổi chart có review (và bump version).
++- **Cờ `infrastructure` chỉ do lớp platform đặt**: helmfile của k8s-cluster-infra, k8s-deploy, k8s-platform-service, cho
++  đúng các release mang object platform. Không bao giờ từ values của app/service. Repo hiện không có lớp `_platform/enforced`;
++  helmfile của k8s-deploy và k8s-platform-service từ chối khóa `platform` trong values của app/service (patch ngoài
++  `.review/chart-2.0/external-patches/`). Lớp chặn thứ hai đề xuất: Kyverno/VAP (followups).
++- Cờ đi cùng pin: patch helmfile chỉ bật cờ khi chart ≥ 2.0.0, nên nâng pin = bật cờ trong cùng thay đổi. Nâng pin mà thiếu
++  patch → release mang object platform render fail (không apply gì).
++- Đường rollback 4.x (`helmfile.yaml.gotmpl` của k8s-platform, `scripts/verify.sh`, `scripts/e2e.sh`) không dùng được với
++  chart 2.0.0 (release `namespaces` cần chế độ hạ tầng, file 4.x không được sửa): giữ chart 1.x cho đường đó.
++
++### Các ràng buộc khác
++
+ | Ràng buộc | Nội dung | Thoát hiểm |
+ |---|---|---|
+ | `extraPodSpec` allowlist | chỉ `dnsConfig`, `dnsPolicy`, `enableServiceLinks`, `hostAliases`, `readinessGates`, `setHostnameAsFQDN`; field chart quản lý → thông báo chỉ key thay thế; field khác (nodeName, hostNetwork, serviceAccount, runtimeClassName...) → fail | không có: thêm field = key riêng, có review |
+ | Không `hostPath` | mọi danh sách volume của mọi workload | `persistence`, volumeClaimTemplate, emptyDir, configMap, secret, projected |
+-| `extraObjects` không chứa workload | Pod, PodTemplate, ReplicationController, ReplicaSet, Deployment, StatefulSet, DaemonSet, Job, CronJob (kể cả trong `List`, sau `tpl`) | `workers`, `jobs`, `cronJobs`, `deployment.kind` |
++| `extraObjects` allowlist theo chế độ | xem bảng trên; Pod/controller bị từ chối ở mọi chế độ (kể cả trong `List`, sau `tpl`) | `workers`, `jobs`, `cronJobs`, `deployment.kind` |
+ | HPA cần request | target `Utilization` (kể cả HPA không có metric = 80% CPU) cần request tương ứng trên container `app` | `autoscaling.allowMissingRequests: true` khi namespace có LimitRange |
+ | PDB không cho DaemonSet | drain bỏ qua pod DaemonSet | — |
+ | Port Ingress/HTTPRoute | chuỗi số → `number`; tên DNS-1035 ≤ 15 ký tự; trỏ vào Service của chart thì phải có trong `service.ports` | `paths[].service` cho Service khác |

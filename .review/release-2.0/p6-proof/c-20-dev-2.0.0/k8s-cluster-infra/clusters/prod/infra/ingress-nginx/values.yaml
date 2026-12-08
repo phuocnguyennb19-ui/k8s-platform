@@ -1,0 +1,13 @@
+# ingress-nginx — IngressClass "nginx" (release đặt ingress.className: nginx, vd orders-api).
+controller:
+  replicaCount: 3
+  ingressClassResource:
+    name: nginx
+    default: false
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1

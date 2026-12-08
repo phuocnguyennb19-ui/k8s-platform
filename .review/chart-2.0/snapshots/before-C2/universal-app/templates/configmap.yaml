@@ -1,0 +1,17 @@
+{{- $cm := .Values.configMap }}
+{{- if $cm.enabled }}
+{{- $data := dict }}
+{{- range $k, $v := $cm.data }}{{ $_ := set $data $k (toString $v) }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" (include "universal-app.fullname" .) "labels" $cm.labels "annotations" $cm.annotations) | nindent 2 }}
+{{- with $data }}
+data:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $cm.binaryData }}
+binaryData:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}

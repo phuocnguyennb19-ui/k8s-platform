@@ -1,0 +1,81 @@
+# CI TEMPLATE (k8s-platform): security scans for any of the 4 repositories (audit H2).
+#   scan:secrets  gitleaks over the full git history (findings redacted)            blocking
+#   scan:iac      trivy config on the dev manifests rendered by validate:dev         allow_failure = input iac_allow_failure
+#   scan:images   trivy image on every image in the dev manifests (CRITICAL only)    allow_failure = input images_allow_failure
+# k8s-cluster-infra renders upstream charts it does not control: include it with iac_allow_failure/images_allow_failure
+# true until the findings are triaged; k8s-deploy and k8s-platform-service keep them blocking (false).
+# Requires ci/templates/validate.yml (artifacts of validate:dev) except for scan:secrets.
+spec:
+  inputs:
+    gitleaks_image:
+      default: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    trivy_image:
+      default: aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969
+    iac_allow_failure:
+      type: boolean
+      default: false
+    images_allow_failure:
+      type: boolean
+      default: false
+    with_rendered:
+      description: false for repos without validate.yml (k8s-platform itself) -> only scan:secrets
+      type: boolean
+      default: true
+    stage:
+      default: validate
+---
+.kp-scan-rules:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+scan:secrets:
+  stage: $[[ inputs.stage ]]
+  extends: .kp-scan-rules
+  image:
+    name: $[[ inputs.gitleaks_image ]]
+    entrypoint: [""]
+  needs: []
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - gitleaks git --redact --no-banner --exit-code 1 --report-format json --report-path gitleaks.json .
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths: [gitleaks.json]
+
+scan:iac:
+  stage: $[[ inputs.stage ]]
+  image:
+    name: $[[ inputs.trivy_image ]]
+    entrypoint: [""]
+  needs:
+    - job: validate:dev
+      artifacts: true
+  allow_failure: $[[ inputs.iac_allow_failure ]]
+  variables:
+    KP_WITH_RENDERED: "$[[ inputs.with_rendered ]]"
+  script:
+    - trivy config --exit-code 1 --severity HIGH,CRITICAL --format table .validate/rendered/dev
+  rules:
+    - if: '$KP_WITH_RENDERED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$KP_WITH_RENDERED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+scan:images:
+  stage: $[[ inputs.stage ]]
+  image:
+    name: $[[ inputs.trivy_image ]]
+    entrypoint: [""]
+  needs:
+    - job: validate:dev
+      artifacts: true
+  allow_failure: $[[ inputs.images_allow_failure ]]
+  variables:
+    KP_WITH_RENDERED: "$[[ inputs.with_rendered ]]"
+  script:
+    - grep -hoE '^[[:space:]]+image:[[:space:]]*"?[^"[:space:]]+' .validate/rendered/dev/*.yaml | sed -E 's/^[[:space:]]+image:[[:space:]]*"?//' | sort -u > images.txt
+    - cat images.txt
+    - rc=0; while read -r img; do trivy image --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed "$img" || rc=1; done < images.txt; exit "$rc"
+  rules:
+    - if: '$KP_WITH_RENDERED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

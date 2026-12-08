@@ -1,0 +1,3 @@
+image:
+  repository: example/aa-first-svc
+  tag: "1.0.0"

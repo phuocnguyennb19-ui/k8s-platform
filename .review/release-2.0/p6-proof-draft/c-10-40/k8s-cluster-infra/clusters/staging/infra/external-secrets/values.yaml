@@ -1,0 +1,13 @@
+# External Secrets Operator 2.x — chỉ phục vụ API external-secrets.io/v1 (v1beta1 đã tắt mặc định).
+installCRDs: true
+serviceMonitor:
+  enabled: true
+# Staging như prod (AUD-19, 2026-11-26): webhook secretstore-validate/externalsecret-validate có failurePolicy Fail →
+# 1 pod chết là mọi lệnh tạo/sửa SecretStore/ExternalSecret (hook của app) bị từ chối. 2 replica + PDB cho webhook.
+webhook:
+  replicaCount: 2
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+# IRSA: role do Terraform (iac) tạo; tên role theo env → đặt trong <env>.yaml.
+# ClusterSecretStore tạo ở release riêng (cùng lý do CRD như cert-manager).

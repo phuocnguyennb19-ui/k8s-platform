@@ -1,0 +1,60 @@
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.25.0/09-init-sidecars.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.25.0/09-init-sidecars.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.25.0/09-init-sidecars.yaml	2026-11-27 14:17:09
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.25.0/09-init-sidecars.yaml	2026-11-27 14:40:55
+@@ -138,4 +138,3 @@
+       - hostnames:
+         - legacy-db.internal
+         ip: 10.0.0.10
+-      shareProcessNamespace: true
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.25.0/17-workload-isolation.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.25.0/17-workload-isolation.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.25.0/17-workload-isolation.yaml	2026-11-27 14:17:09
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.25.0/17-workload-isolation.yaml	2026-11-27 14:40:55
+@@ -176,7 +176,7 @@
+     app.kubernetes.io/instance: demo
+     app.kubernetes.io/managed-by: Helm
+     app.kubernetes.io/name: demo
+-    app.kubernetes.io/version: 2.1.0
++    app.kubernetes.io/version: 0.9.3
+     helm.sh/chart: universal-app-1.4.1
+ spec:
+   replicas: 1
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.30.0/09-init-sidecars.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.30.0/09-init-sidecars.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.30.0/09-init-sidecars.yaml	2026-11-27 14:17:09
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.30.0/09-init-sidecars.yaml	2026-11-27 14:40:56
+@@ -138,4 +138,3 @@
+       - hostnames:
+         - legacy-db.internal
+         ip: 10.0.0.10
+-      shareProcessNamespace: true
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.30.0/17-workload-isolation.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.30.0/17-workload-isolation.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.30.0/17-workload-isolation.yaml	2026-11-27 14:17:10
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.30.0/17-workload-isolation.yaml	2026-11-27 14:40:57
+@@ -176,7 +176,7 @@
+     app.kubernetes.io/instance: demo
+     app.kubernetes.io/managed-by: Helm
+     app.kubernetes.io/name: demo
+-    app.kubernetes.io/version: 2.1.0
++    app.kubernetes.io/version: 0.9.3
+     helm.sh/chart: universal-app-1.4.1
+ spec:
+   replicas: 1
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.33.0/09-init-sidecars.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.33.0/09-init-sidecars.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.33.0/09-init-sidecars.yaml	2026-11-27 14:17:10
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.33.0/09-init-sidecars.yaml	2026-11-27 14:40:57
+@@ -138,4 +138,3 @@
+       - hostnames:
+         - legacy-db.internal
+         ip: 10.0.0.10
+-      shareProcessNamespace: true
+diff -ru /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.33.0/17-workload-isolation.yaml /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.33.0/17-workload-isolation.yaml
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/baseline/render/examples/1.33.0/17-workload-isolation.yaml	2026-11-27 14:17:11
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/gates/C7/render/examples/1.33.0/17-workload-isolation.yaml	2026-11-27 14:40:58
+@@ -176,7 +176,7 @@
+     app.kubernetes.io/instance: demo
+     app.kubernetes.io/managed-by: Helm
+     app.kubernetes.io/name: demo
+-    app.kubernetes.io/version: 2.1.0
++    app.kubernetes.io/version: 0.9.3
+     helm.sh/chart: universal-app-1.4.1
+ spec:
+   replicas: 1

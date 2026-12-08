@@ -1,0 +1,82 @@
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: report-cron
+  namespace: report-cron
+  labels:
+    app.kubernetes.io/instance: report-cron
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: report-cron
+    app.kubernetes.io/version: 1.37.0
+    helm.sh/chart: universal-app-2.0.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/cronjob.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report-cron-nightly
+  namespace: report-cron
+  labels:
+    app.kubernetes.io/component: cronjob-nightly
+    app.kubernetes.io/instance: report-cron
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: report-cron
+    app.kubernetes.io/version: 1.37.0
+    helm.sh/chart: universal-app-2.0.0
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  suspend: true
+  timeZone: Asia/Ho_Chi_Minh
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/component: cronjob-nightly
+        app.kubernetes.io/instance: report-cron
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: report-cron
+        app.kubernetes.io/version: 1.37.0
+        helm.sh/chart: universal-app-2.0.0
+    spec:
+      activeDeadlineSeconds: 3600
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/component: cronjob-nightly
+            app.kubernetes.io/instance: report-cron
+            app.kubernetes.io/name: report-cron
+        spec:
+          serviceAccountName: report-cron
+          automountServiceAccountToken: false
+          securityContext:
+            fsGroup: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          restartPolicy: OnFailure
+          containers:
+            - name: app
+              image: "docker.io/busybox:1.37.0"
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -c
+                - echo report-ok
+              resources:
+                limits:
+                  memory: 512Mi
+                requests:
+                  cpu: 200m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                  - ALL
+                readOnlyRootFilesystem: true

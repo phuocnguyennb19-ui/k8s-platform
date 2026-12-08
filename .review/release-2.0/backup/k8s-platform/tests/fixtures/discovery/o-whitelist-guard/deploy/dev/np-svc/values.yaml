@@ -1,0 +1,9 @@
+image:
+  repository: example/np-svc
+  tag: "1.0.0"
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}

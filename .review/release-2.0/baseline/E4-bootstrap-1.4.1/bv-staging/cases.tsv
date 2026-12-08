@@ -1,0 +1,76 @@
+P-KS-cert-manager-cainjector_leaderelection	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager kube-system RoleBinding
+P-KS-cert-manager_leaderelection	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager kube-system RoleBinding
+P-NSINFRA-Namespace---cert-manager	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-Namespace---external-dns	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-Namespace---external-secrets	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-Namespace---ingress-nginx	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-Namespace---monitoring	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-apply	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-plan	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-apply	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-plan	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-apply	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-plan	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-apply	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-plan	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-apply	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-plan	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered namespaces-infra object
+P-WL-cert-manager-Deployment-cert-manager-cainjector	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager workload
+P-WL-cert-manager-Deployment-cert-manager	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager workload
+P-WL-cert-manager-Job-cert-manager-startupapicheck	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager workload
+P-WL-cert-manager-Deployment-cert-manager-webhook	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered cert-manager workload
+P-WL-external-dns-Deployment-external-dns	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered external-dns workload
+P-WL-external-secrets-Deployment-external-secrets-cert-controller	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered external-secrets workload
+P-WL-external-secrets-Deployment-external-secrets	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered external-secrets workload
+P-WL-external-secrets-Deployment-external-secrets-webhook	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered external-secrets workload
+P-WL-ingress-nginx-Job-ingress-nginx-admission-create	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered ingress-nginx workload
+P-WL-ingress-nginx-Job-ingress-nginx-admission-patch	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered ingress-nginx workload
+P-WL-ingress-nginx-Deployment-ingress-nginx-controller	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered ingress-nginx workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-grafana	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Pod-kube-prometheus-stack-grafana-test	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-kube-state-metrics	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-DaemonSet-kube-prometheus-stack-prometheus-node-exporter	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-create	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-patch	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-operator	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	rendered kube-prometheus-stack workload
+N-KS-01	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	F-2A-1 exploit: allowlisted name, ClusterRole kp-infra-writer, infra Group
+N-KS-02	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	roleRef kind ClusterRole instead of Role
+N-KS-03	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	roleRef another Role name
+N-KS-04	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	wrong ServiceAccount name
+N-KS-05	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	ServiceAccount kube-system/default (minikube-rbac target)
+N-KS-06	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	correct SA plus extra infra Group
+N-KS-07	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	User subject
+N-KS-08	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	name not in kubeSystemObjects
+N-KS-09	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	no subjects
+N-KS-10	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	SA of the other binding
+N-KS-11	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	SA without namespace (defaults to kube-system)
+N-RB-01	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	infra Group binding in unowned namespace default
+N-RB-02	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	infra Group binding in kube-public
+N-RB-03	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	other repo Group in infra namespace
+N-RB-04	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	infra Group to cluster-admin in infra namespace
+N-RB-05	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	allowlisted CRB naming kube-system/default
+N-RB-06	kp-boundary-k8s-deploy	kp:k8s-deploy:apply	fail	deploy Group binding in kube-system
+N-NS-01	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	undeclared namespace labelled part-of infra
+N-NS-02	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	declared namespace without enforce label
+N-NS-03	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	enforce privileged on a baseline namespace
+N-NS-04	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	audit lowered
+N-NS-05	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	warn removed
+N-NS-06	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	enforce-version pinned to old version
+P-NS-07	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	enforce-version latest
+N-NS-08	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	owner label removed
+N-NS-09	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	level differs from declaration (privileged)
+N-NS-10	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	owner changed to another repo
+N-NS-11	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	relabel kube-system
+N-WL-01	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	privileged DaemonSet
+N-WL-02	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	hostNetwork Deployment
+N-WL-03	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	hostPath StatefulSet
+N-WL-04	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	hostPID Job
+N-WL-05	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	privileged initContainer in CronJob
+N-WL-06	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	hostPort Pod
+N-WL-07	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	capability SYS_ADMIN ReplicaSet
+N-WL-08	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	hostIPC ReplicationController
+N-WL-09	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	plain Deployment in kube-system
+N-WL-10	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	fail	privileged Deployment in undeclared namespace
+P-WL-11	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	NET_BIND_SERVICE allowed
+P-WL-12	kp-boundary-k8s-cluster-infra	kp:k8s-cluster-infra:apply	pass	monitoring is declared privileged (accepted residual, Control B)
+S-ADMIN-01	kp-boundary-k8s-cluster-infra	admin	skip	admin request not matched by infra policy

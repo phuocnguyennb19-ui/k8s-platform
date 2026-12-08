@@ -1,0 +1,50 @@
+diff -ruN backup/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl current/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl
+--- backup/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl	2026-11-27 08:29:11
++++ current/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl	2026-12-01 16:03:14
+@@ -143,7 +143,10 @@
+     kind: ClusterRole
+     metadata: {name: kp-namespace-writer, labels: {{ toJson $labels }}}
+     rules:
+-      - {apiGroups: [""], resources: [namespaces], verbs: [get, list, watch, create, update, patch]}
++      # namespaces-<repo> (chạy bằng chính danh tính apply của repo) tạo Namespace của repo (create) và nâng nhãn/annotation
++      # khi upgrade (Helm dùng PATCH 3-way). Không `update` (PUT): Helm chỉ PUT khi --force, pipeline không dùng (FU-15,
++      # 2026-12-01). Nhãn part-of và pod-security.kubernetes.io/* do VAP kp-boundary-<repo> khóa theo profile của platform.
++      - {apiGroups: [""], resources: [namespaces], verbs: [get, list, watch, create, patch]}
+       # default-deny của namespaces-*: Helm tạo NetworkPolicy TRƯỚC RoleBinding trong cùng release (VAP giới hạn namespace).
+       - {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: {{ toJson $verbsW }}}
+   - apiVersion: rbac.authorization.k8s.io/v1
+diff -ruN backup/k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl current/k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl
+--- backup/k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl	2026-11-30 09:43:34
++++ current/k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl	2026-12-01 16:03:39
+@@ -174,6 +174,31 @@
+         {{- else }}
+         - expression: "(request.kind.group == '' && request.kind.kind == 'Namespace') ? variables.ownNamespaceObject : (variables.ns != '' && (variables.owned || variables.releaseState))"
+           messageExpression: {{ printf "'%s may only write in namespaces labelled app.kubernetes.io/part-of=%s, plus its release state in %s (request: ' + request.kind.kind + ' ' + variables.ns + '/' + request.name + ')'" $repo $repo $h.home | quote }}
++        {{- /* FU-15 (2026-12-01): danh tính apply của repo có create/patch Namespace (namespaces-<repo> chạy bằng nó), nên tự
++             hạ được Pod Security của namespace mình. Nhãn do platform gắn (part-of, pod-security.kubernetes.io/*) chỉ được
++             GIỮ NGUYÊN so với oldObject, hoặc ĐÚNG profile platform: mức enforce/audit/warn khai báo ở
++             consumers.<repo>.podSecurity của rbac/<env>.yaml (vắng = restricted, chặt nhất); khóa PSA lạ bị cấm; *-version
++             chỉ latest hoặc >= v1.30 (bản thấp hơn của restricted yếu hơn). part-of đã khóa ở rule trên (object VÀ oldObject).
++             Admin (bootstrap) không thuộc group nên không bị rule này áp. */}}
++        {{- $ps := index (index $r.consumers $repo) "podSecurity" | default dict }}
++        {{- $psaKey := "pod-security.kubernetes.io/" }}
++        {{- $protected := printf "k == 'app.kubernetes.io/part-of' || k.startsWith('%s')" $psaKey }}
++        {{- $levels := list }}
++        {{- range $lv := list "enforce" "audit" "warn" }}
++          {{- $want := ternary (index $ps $lv) "restricted" (hasKey $ps $lv) }}
++          {{- if $want }}
++            {{- $levels = append $levels (printf "('%s%s' in object.metadata.labels && object.metadata.labels['%s%s'] == '%s')" $psaKey $lv $psaKey $lv $want) }}
++          {{- else }}
++            {{- $levels = append $levels (printf "!('%s%s' in object.metadata.labels)" $psaKey $lv) }}
++          {{- end }}
++        {{- end }}
++        {{- $known := list }}
++        {{- range $k := list "enforce" "audit" "warn" "enforce-version" "audit-version" "warn-version" }}{{ $known = append $known (printf "'%s%s'" $psaKey $k) }}{{ end }}
++        {{- $knownList := printf "[%s]" (join ", " $known) }}
++        {{- $unchanged := printf "oldObject != null && has(object.metadata.labels) && has(oldObject.metadata.labels) && size(object.metadata.labels.filter(k, %s)) == size(oldObject.metadata.labels.filter(k, %s)) && object.metadata.labels.filter(k, %s).all(k, k in oldObject.metadata.labels && oldObject.metadata.labels[k] == object.metadata.labels[k])" $protected $protected $protected }}
++        {{- $profile := printf "has(object.metadata.labels) && object.metadata.labels.all(k, !k.startsWith('%s') || k in %s) && %s && ['enforce-version', 'audit-version', 'warn-version'].all(v, !(('%s' + v) in object.metadata.labels) || object.metadata.labels['%s' + v].matches('^(latest|v1[.](3[0-9]|[4-9][0-9]|[1-9][0-9][0-9]))$'))" $psaKey $knownList (join " && " $levels) $psaKey $psaKey }}
++        - expression: {{ printf "!(request.kind.group == '' && request.kind.kind == 'Namespace') || request.operation == 'DELETE' || (%s) || (%s)" $unchanged $profile | quote }}
++          messageExpression: {{ printf "'%s may not change the platform labels of Namespace ' + request.name + ': app.kubernetes.io/part-of and pod-security.kubernetes.io/* stay as they are, or match the platform profile (enforce=%s, audit=%s, warn=%s; *-version latest or >= v1.30). Changing the profile: consumers.%s.podSecurity in k8s-cluster-infra rbac/<env>.yaml (admin, bootstrap-policy)'" $repo (ternary (index $ps "enforce") "restricted" (hasKey $ps "enforce")) (ternary (index $ps "audit") "restricted" (hasKey $ps "audit")) (ternary (index $ps "warn") "restricted" (hasKey $ps "warn")) $repo | quote }}
+         {{- end }}
+   - apiVersion: admissionregistration.k8s.io/v1
+     kind: ValidatingAdmissionPolicyBinding

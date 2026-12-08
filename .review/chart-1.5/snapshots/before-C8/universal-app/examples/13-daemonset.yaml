@@ -1,0 +1,16 @@
+# 13. DaemonSet: one pod per node, e.g. a node-level agent (no replicas, no autoscaling).
+image:
+  repository: ghcr.io/example/node-agent
+  tag: "0.7.1"
+deployment:
+  kind: DaemonSet
+  ports: []
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 64Mi}
+tolerations:
+  - operator: Exists      # run on every node, tainted ones included

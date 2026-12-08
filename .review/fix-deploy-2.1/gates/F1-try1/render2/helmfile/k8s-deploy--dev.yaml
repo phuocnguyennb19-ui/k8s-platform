@@ -1,0 +1,874 @@
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: k8s-deploy
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.30
+    pod-security.kubernetes.io/warn: restricted
+  name: grafana
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: k8s-deploy
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.30
+    pod-security.kubernetes.io/warn: restricted
+  name: orders
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-apply
+  namespace: grafana
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-writer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:apply
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-plan
+  namespace: grafana
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-reader
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:plan
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-apply
+  namespace: orders
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-writer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:apply
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-plan
+  namespace: orders
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-reader
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:plan
+
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: grafana
+      app.kubernetes.io/name: grafana
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+      ports:
+      - port: http
+        protocol: TCP
+  egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    - ports:
+      - port: 9090
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        isDefault: true
+        editable: false
+---
+# Source: universal-app/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: "5Gi"
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/name: grafana
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: grafana
+      app.kubernetes.io/name: grafana
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: grafana
+        app.kubernetes.io/name: grafana
+        app.kubernetes.io/part-of: observability
+        environment: dev
+      annotations:
+        checksum/config: 64cb95120073dd11c8a456cc3a6cccd8f6dce6e24100873f6b9803286bc61931
+    spec:
+      serviceAccountName: grafana
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 472
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 472
+        runAsNonRoot: true
+        runAsUser: 472
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: app
+          image: "docker.io/grafana/grafana:12.0.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+              protocol: TCP
+          env:
+            - name: "GF_ANALYTICS_CHECK_FOR_UPDATES"
+              value: "false"
+            - name: "GF_ANALYTICS_REPORTING_ENABLED"
+              value: "false"
+            - name: "GF_LOG_MODE"
+              value: "console"
+            - name: "GF_SECURITY_ADMIN_PASSWORD"
+              valueFrom:
+                secretKeyRef:
+                  key: admin-password
+                  name: grafana-admin
+            - name: "GF_SECURITY_ADMIN_USER"
+              valueFrom:
+                secretKeyRef:
+                  key: admin-user
+                  name: grafana-admin
+            - name: "GF_SERVER_ROOT_URL"
+              value: "https://grafana.dev.CHANGEME-base-domain"
+            - name: "GF_USERS_ALLOW_SIGN_UP"
+              value: "false"
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          startupProbe:
+            failureThreshold: 60
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /tmp
+              name: tmp
+            - mountPath: /etc/grafana/provisioning/datasources
+              name: chart-config
+              readOnly: true
+            - mountPath: /var/lib/grafana
+              name: chart-data
+      volumes:
+        - emptyDir: {}
+          name: tmp
+        - configMap:
+            name: grafana
+          name: chart-config
+        - name: chart-data
+          persistentVolumeClaim:
+            claimName: grafana
+---
+# Source: universal-app/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+      - grafana.dev.CHANGEME-base-domain
+      secretName: grafana-tls
+  rules:
+    -
+      host: "grafana.dev.CHANGEME-base-domain"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  name: http
+---
+# Source: universal-app/templates/servicemonitor.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: grafana
+  namespace: grafana
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: grafana
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: observability
+    app.kubernetes.io/version: 12.0.0
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: grafana
+      app.kubernetes.io/name: grafana
+  namespaceSelector:
+    matchNames:
+      - grafana
+  endpoints:
+    - interval: 30s
+      path: /metrics
+      port: http
+
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orders-api
+  namespace: orders
+  labels:
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: orders-api
+      app.kubernetes.io/name: orders-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+      ports:
+      - port: http
+        protocol: TCP
+  egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    - ports:
+      - port: 5432
+        protocol: TCP
+      to:
+      - ipBlock:
+          cidr: CHANGEME-orders-db-cidr-dev
+    - ports:
+      - port: 443
+        protocol: TCP
+      to:
+      - ipBlock:
+          cidr: CHANGEME-orders-https-egress-cidr-dev
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orders-api
+  namespace: orders
+  labels:
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+  namespace: orders
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/name: orders-api
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: orders
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: orders-api
+      app.kubernetes.io/name: orders-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: orders-api
+        app.kubernetes.io/name: orders-api
+        app.kubernetes.io/part-of: shop
+        environment: dev
+    spec:
+      serviceAccountName: orders-api
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: app
+          image: "CHANGEME-aws-account-id.dkr.ecr.ap-southeast-1.amazonaws.com/team-orders/orders-api:1.4.2"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+          env:
+            - name: "HTTP_PORT"
+              value: "8080"
+            - name: "LOG_LEVEL"
+              value: "debug"
+          envFrom:
+            - secretRef:
+                name: orders-api-db
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 250m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /tmp
+              name: tmp
+      volumes:
+        - emptyDir: {}
+          name: tmp
+---
+# Source: universal-app/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orders-api
+  namespace: orders
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+      - orders.dev.CHANGEME-base-domain
+      secretName: orders-api-tls
+  rules:
+    -
+      host: "orders.dev.CHANGEME-base-domain"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: orders-api
+                port:
+                  name: http
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orders-api-hooks
+  namespace: orders
+  labels:
+    app.kubernetes.io/component: hooks
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-6"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: orders-api
+      app.kubernetes.io/name: orders-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+      ports:
+      - port: http
+        protocol: TCP
+  egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    - ports:
+      - port: 5432
+        protocol: TCP
+      to:
+      - ipBlock:
+          cidr: CHANGEME-orders-db-cidr-dev
+    - ports:
+      - port: 443
+        protocol: TCP
+      to:
+      - ipBlock:
+          cidr: CHANGEME-orders-https-egress-cidr-dev
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::CHANGEME-aws-account-id:role/CHANGEME-orders-api-secrets-dev
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "-12"
+  labels:
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+  name: orders-api-secrets
+---
+# Source: universal-app/templates/job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: orders-api-migrate
+  namespace: orders
+  labels:
+    app.kubernetes.io/component: job-migrate
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+    app.kubernetes.io/version: 1.4.2
+    environment: dev
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-weight: "-5"
+spec:
+  activeDeadlineSeconds: 600
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: job-migrate
+        app.kubernetes.io/instance: orders-api
+        app.kubernetes.io/name: orders-api
+        app.kubernetes.io/part-of: shop
+        environment: dev
+    spec:
+      serviceAccountName: default
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: "CHANGEME-aws-account-id.dkr.ecr.ap-southeast-1.amazonaws.com/team-orders/orders-api:1.4.2"
+          imagePullPolicy: IfNotPresent
+          command:
+            - /app/orders-api
+            - migrate
+            - up
+          env:
+            - name: "HTTP_PORT"
+              value: "8080"
+            - name: "LOG_LEVEL"
+              value: "debug"
+          envFrom:
+            - secretRef:
+                name: orders-api-db
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /tmp
+              name: tmp
+      volumes:
+        - emptyDir: {}
+          name: tmp
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "-10"
+  labels:
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+  name: orders-api-db
+spec:
+  dataFrom:
+  - extract:
+      key: dev/orders-api/db
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: orders-api-secrets
+  target:
+    creationPolicy: Orphan
+    name: orders-api-db
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "-11"
+  labels:
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+  name: orders-api-secrets
+spec:
+  provider:
+    aws:
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: orders-api-secrets
+      region: ap-southeast-1
+      service: SecretsManager
+

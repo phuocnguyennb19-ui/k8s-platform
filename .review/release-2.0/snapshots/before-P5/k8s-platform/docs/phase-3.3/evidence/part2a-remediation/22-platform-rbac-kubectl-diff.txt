@@ -1,0 +1,1139 @@
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-reader /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-reader
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-reader	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-reader	2026-11-25 10:35:39
+@@ -0,0 +1,18 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-app-reader
++  uid: d6901829-ba48-4cfa-9a5c-71cbfb24253b
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - secrets
++  verbs:
++  - get
++  - list
++  - watch
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-writer /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-writer
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-writer	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-app-writer	2026-11-25 10:35:39
+@@ -0,0 +1,140 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-app-writer
++  uid: 0682d36a-2ad3-49bf-8716-f2fd9982e112
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - configmaps
++  - secrets
++  - services
++  - serviceaccounts
++  - persistentvolumeclaims
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - apps
++  resources:
++  - deployments
++  - statefulsets
++  - daemonsets
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - batch
++  resources:
++  - jobs
++  - cronjobs
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - autoscaling
++  resources:
++  - horizontalpodautoscalers
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - policy
++  resources:
++  - poddisruptionbudgets
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - networking.k8s.io
++  resources:
++  - ingresses
++  - networkpolicies
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - gateway.networking.k8s.io
++  resources:
++  - httproutes
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - monitoring.coreos.com
++  resources:
++  - servicemonitors
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - external-secrets.io
++  resources:
++  - externalsecrets
++  - secretstores
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-cluster /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-cluster
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-cluster	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-cluster	2026-11-25 10:35:39
+@@ -0,0 +1,235 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-infra-cluster
++  uid: 94c9ff71-8dd3-4533-a299-ff866b87b9fa
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - namespaces
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - kp-infra-writer
++  - kp-app-reader
++  resources:
++  - clusterroles
++  verbs:
++  - bind
++- apiGroups:
++  - apiextensions.k8s.io
++  resources:
++  - customresourcedefinitions
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - clusterroles
++  - clusterrolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - admissionregistration.k8s.io
++  resources:
++  - validatingwebhookconfigurations
++  - mutatingwebhookconfigurations
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - networking.k8s.io
++  resources:
++  - ingressclasses
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - clusterroles
++  verbs:
++  - escalate
++- apiGroups:
++  - apiextensions.k8s.io
++  resourceNames:
++  - acraccesstokens.generators.external-secrets.io
++  - alertmanagerconfigs.monitoring.coreos.com
++  - alertmanagers.monitoring.coreos.com
++  - beyondtrustworkloadcredentialsdynamicsecrets.generators.external-secrets.io
++  - certificaterequests.cert-manager.io
++  - certificates.cert-manager.io
++  - challenges.acme.cert-manager.io
++  - cloudsmithaccesstokens.generators.external-secrets.io
++  - clusterexternalsecrets.external-secrets.io
++  - clustergenerators.generators.external-secrets.io
++  - clusterissuers.cert-manager.io
++  - clusterpushsecrets.external-secrets.io
++  - clustersecretstores.external-secrets.io
++  - ecrauthorizationtokens.generators.external-secrets.io
++  - externalsecrets.external-secrets.io
++  - fakes.generators.external-secrets.io
++  - gcraccesstokens.generators.external-secrets.io
++  - generatorstates.generators.external-secrets.io
++  - githubaccesstokens.generators.external-secrets.io
++  - gitlabdeploytokens.generators.external-secrets.io
++  - grafanas.generators.external-secrets.io
++  - issuers.cert-manager.io
++  - mfas.generators.external-secrets.io
++  - orders.acme.cert-manager.io
++  - passwords.generators.external-secrets.io
++  - podmonitors.monitoring.coreos.com
++  - probes.monitoring.coreos.com
++  - prometheusagents.monitoring.coreos.com
++  - prometheuses.monitoring.coreos.com
++  - prometheusrules.monitoring.coreos.com
++  - pushsecrets.external-secrets.io
++  - quayaccesstokens.generators.external-secrets.io
++  - scrapeconfigs.monitoring.coreos.com
++  - secretstores.external-secrets.io
++  - servicemonitors.monitoring.coreos.com
++  - sshkeys.generators.external-secrets.io
++  - stssessiontokens.generators.external-secrets.io
++  - thanosrulers.monitoring.coreos.com
++  - uuids.generators.external-secrets.io
++  - vaultdynamicsecrets.generators.external-secrets.io
++  - webhooks.generators.external-secrets.io
++  resources:
++  - customresourcedefinitions
++  verbs:
++  - update
++  - patch
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - cert-manager-cainjector
++  - cert-manager-cluster-view
++  - cert-manager-controller-approve:cert-manager-io
++  - cert-manager-controller-certificates
++  - cert-manager-controller-certificatesigningrequests
++  - cert-manager-controller-challenges
++  - cert-manager-controller-clusterissuers
++  - cert-manager-controller-ingress-shim
++  - cert-manager-controller-issuers
++  - cert-manager-controller-orders
++  - cert-manager-edit
++  - cert-manager-view
++  - cert-manager-webhook:subjectaccessreviews
++  - external-dns
++  - external-secrets-cert-controller
++  - external-secrets-controller
++  - external-secrets-edit
++  - external-secrets-servicebindings
++  - external-secrets-view
++  - ingress-nginx
++  - ingress-nginx-admission
++  - kube-prometheus-stack-admission
++  - kube-prometheus-stack-grafana-clusterrole
++  - kube-prometheus-stack-kube-state-metrics
++  - kube-prometheus-stack-operator
++  - kube-prometheus-stack-prometheus
++  resources:
++  - clusterroles
++  verbs:
++  - update
++  - patch
++  - delete
++  - bind
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - cert-manager-cainjector
++  - cert-manager-controller-approve:cert-manager-io
++  - cert-manager-controller-certificates
++  - cert-manager-controller-certificatesigningrequests
++  - cert-manager-controller-challenges
++  - cert-manager-controller-clusterissuers
++  - cert-manager-controller-ingress-shim
++  - cert-manager-controller-issuers
++  - cert-manager-controller-orders
++  - cert-manager-webhook:subjectaccessreviews
++  - external-dns-viewer
++  - external-secrets-cert-controller
++  - external-secrets-controller
++  - ingress-nginx
++  - ingress-nginx-admission
++  - kube-prometheus-stack-admission
++  - kube-prometheus-stack-grafana-clusterrolebinding
++  - kube-prometheus-stack-kube-state-metrics
++  - kube-prometheus-stack-operator
++  - kube-prometheus-stack-prometheus
++  resources:
++  - clusterrolebindings
++  verbs:
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - admissionregistration.k8s.io
++  resourceNames:
++  - cert-manager-webhook
++  - externalsecret-validate
++  - ingress-nginx-admission
++  - kube-prometheus-stack-admission
++  - secretstore-validate
++  resources:
++  - validatingwebhookconfigurations
++  verbs:
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - admissionregistration.k8s.io
++  resourceNames:
++  - cert-manager-webhook
++  - kube-prometheus-stack-admission
++  resources:
++  - mutatingwebhookconfigurations
++  verbs:
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - networking.k8s.io
++  resourceNames:
++  - nginx
++  resources:
++  - ingressclasses
++  verbs:
++  - update
++  - patch
++  - delete
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-writer /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-writer
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-writer	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-infra-writer	2026-11-25 10:35:39
+@@ -0,0 +1,122 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-infra-writer
++  uid: 43395d53-91de-4063-8b11-a4c976381406
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - configmaps
++  - secrets
++  - services
++  - serviceaccounts
++  - persistentvolumeclaims
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - apps
++  resources:
++  - deployments
++  - statefulsets
++  - daemonsets
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - batch
++  resources:
++  - jobs
++  - cronjobs
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - policy
++  resources:
++  - poddisruptionbudgets
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - networking.k8s.io
++  resources:
++  - ingresses
++  - networkpolicies
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  verbs:
++  - escalate
++  - bind
++- apiGroups:
++  - monitoring.coreos.com
++  resources:
++  - alertmanagers
++  - prometheuses
++  - prometheusrules
++  - servicemonitors
++  - podmonitors
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - coordination.k8s.io
++  resources:
++  - leases
++  verbs:
++  - get
++  - list
++  - watch
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-namespace-writer /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-namespace-writer
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-namespace-writer	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-namespace-writer	2026-11-25 10:35:39
+@@ -0,0 +1,33 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-namespace-writer
++  uid: 6f38fad1-a3a7-4fba-8faf-254798a2076b
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - namespaces
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++- apiGroups:
++  - networking.k8s.io
++  resources:
++  - networkpolicies
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-read	2026-11-25 10:35:39
+@@ -0,0 +1,130 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-read
++  uid: 26de92ec-b71e-430c-aca6-cc56abcc3ccd
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - pods
++  - pods/log
++  - services
++  - endpoints
++  - configmaps
++  - serviceaccounts
++  - persistentvolumeclaims
++  - events
++  - namespaces
++  - resourcequotas
++  - limitranges
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - apps
++  resources:
++  - deployments
++  - statefulsets
++  - daemonsets
++  - replicasets
++  - controllerrevisions
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - batch
++  resources:
++  - jobs
++  - cronjobs
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - autoscaling
++  resources:
++  - horizontalpodautoscalers
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - policy
++  resources:
++  - poddisruptionbudgets
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - networking.k8s.io
++  resources:
++  - ingresses
++  - ingressclasses
++  - networkpolicies
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - discovery.k8s.io
++  resources:
++  - endpointslices
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - gateway.networking.k8s.io
++  resources:
++  - httproutes
++  - gateways
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - monitoring.coreos.com
++  resources:
++  - servicemonitors
++  - podmonitors
++  - prometheusrules
++  - prometheuses
++  - alertmanagers
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - external-secrets.io
++  resources:
++  - externalsecrets
++  - secretstores
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++- apiGroups:
++  - storage.k8s.io
++  resources:
++  - storageclasses
++  verbs:
++  - get
++  - list
++  - watch
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-rolebinding-writer /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-rolebinding-writer
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRole..kp-rolebinding-writer	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRole..kp-rolebinding-writer	2026-11-25 10:35:39
+@@ -0,0 +1,31 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-rolebinding-writer
++  uid: 093d0228-a484-4276-b3b7-f2a9d94382b4
++rules:
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - kp-app-writer
++  - kp-app-reader
++  resources:
++  - clusterroles
++  verbs:
++  - bind
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-cluster /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-cluster
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-cluster	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-cluster	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-cluster-infra-cluster
++  uid: 5dede230-3d68-4109-9168-1ed3ffe57ccf
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-infra-cluster
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-cluster-infra:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-plan /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-plan
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-plan	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-plan	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-cluster-infra-plan
++  uid: c5829f04-9d47-4465-89b4-2b0433e22141
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-cluster-infra:plan
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-cluster-infra-read	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-cluster-infra-read
++  uid: 36f3e257-55f0-4110-bc55-e54829d16930
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-cluster-infra:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-namespaces /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-namespaces
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-namespaces	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-namespaces	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-deploy-namespaces
++  uid: 9bfc38e8-973f-4c6d-8852-716f1f06cca4
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-namespace-writer
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-deploy:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-plan-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-plan-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-plan-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-plan-read	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-deploy-plan-read
++  uid: 3890ab3a-14d8-47d5-9021-16d2bc80f5e0
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-deploy:plan
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-read	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-deploy-read
++  uid: 66a2a2b5-c468-42eb-b295-50ba2a3949c5
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-deploy:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-rolebindings /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-rolebindings
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-rolebindings	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-deploy-rolebindings	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-deploy-rolebindings
++  uid: 9d50734e-af47-4968-bd9f-6fb2e7d246a2
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-rolebinding-writer
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-deploy:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-namespaces /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-namespaces
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-namespaces	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-namespaces	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-platform-service-namespaces
++  uid: 9017f480-4557-4c56-8c73-c38d2af964bc
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-namespace-writer
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-platform-service:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-plan-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-plan-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-plan-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-plan-read	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-platform-service-plan-read
++  uid: 5e8b0077-3095-4d68-8310-e2e0af4898a5
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-platform-service:plan
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-read /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-read
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-read	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-read	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-platform-service-read
++  uid: 69f34110-2f5c-4ac9-ac0f-6926d1ea0a91
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-read
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-platform-service:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-rolebindings /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-rolebindings
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-rolebindings	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.ClusterRoleBinding..kp-k8s-platform-service-rolebindings	2026-11-25 10:35:39
+@@ -0,0 +1,17 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-k8s-platform-service-rolebindings
++  uid: e0aa803a-2b30-4b09-a2d4-a8e55178a0b5
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: kp-rolebinding-writer
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-platform-service:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.Role.kube-system.kp-infra-kube-system /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.Role.kube-system.kp-infra-kube-system
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.Role.kube-system.kp-infra-kube-system	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.Role.kube-system.kp-infra-kube-system	2026-11-25 10:35:39
+@@ -0,0 +1,73 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: Role
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-infra-kube-system
++  namespace: kube-system
++  uid: edfbeed2-8fe5-41e0-bcaa-9e9b37ea3445
++rules:
++- apiGroups:
++  - ""
++  resources:
++  - services
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - ""
++  resourceNames:
++  - kube-prometheus-stack-coredns
++  - kube-prometheus-stack-kube-controller-manager
++  - kube-prometheus-stack-kube-etcd
++  - kube-prometheus-stack-kube-proxy
++  - kube-prometheus-stack-kube-scheduler
++  resources:
++  - services
++  verbs:
++  - update
++  - patch
++  - delete
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  - rolebindings
++  verbs:
++  - get
++  - list
++  - watch
++  - create
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - cert-manager-cainjector:leaderelection
++  - cert-manager:leaderelection
++  resources:
++  - roles
++  verbs:
++  - update
++  - patch
++  - delete
++  - bind
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resources:
++  - roles
++  verbs:
++  - escalate
++- apiGroups:
++  - rbac.authorization.k8s.io
++  resourceNames:
++  - cert-manager-cainjector:leaderelection
++  - cert-manager:leaderelection
++  resources:
++  - rolebindings
++  verbs:
++  - update
++  - patch
++  - delete
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.RoleBinding.kube-system.kp-infra-kube-system /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.RoleBinding.kube-system.kp-infra-kube-system
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/rbac.authorization.k8s.io.v1.RoleBinding.kube-system.kp-infra-kube-system	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/rbac.authorization.k8s.io.v1.RoleBinding.kube-system.kp-infra-kube-system	2026-11-25 10:35:39
+@@ -0,0 +1,18 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata:
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/component: platform-rbac
++    app.kubernetes.io/part-of: platform-bootstrap
++  name: kp-infra-kube-system
++  namespace: kube-system
++  uid: 919b4223-591a-43ea-b414-f183418dd18d
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: Role
++  name: kp-infra-kube-system
++subjects:
++- apiGroup: rbac.authorization.k8s.io
++  kind: Group
++  name: kp:k8s-cluster-infra:apply
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-apps /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-apps
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-apps	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-apps	2026-11-25 10:35:39
+@@ -0,0 +1,20 @@
++apiVersion: v1
++kind: Namespace
++metadata:
++  annotations:
++    helm.sh/resource-policy: keep
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/part-of: platform-bootstrap
++    kp.platform/release-home-of: k8s-deploy
++    kubernetes.io/metadata.name: helmfile-apps
++    pod-security.kubernetes.io/audit: restricted
++    pod-security.kubernetes.io/enforce: restricted
++    pod-security.kubernetes.io/warn: restricted
++  name: helmfile-apps
++  uid: 10a193a5-8e11-41a9-8bbd-c4e1e3df7ade
++spec:
++  finalizers:
++  - kubernetes
++status:
++  phase: Active
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-infra /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-infra
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-infra	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-infra	2026-11-25 10:35:39
+@@ -0,0 +1,20 @@
++apiVersion: v1
++kind: Namespace
++metadata:
++  annotations:
++    helm.sh/resource-policy: keep
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/part-of: platform-bootstrap
++    kp.platform/release-home-of: k8s-cluster-infra
++    kubernetes.io/metadata.name: helmfile-infra
++    pod-security.kubernetes.io/audit: restricted
++    pod-security.kubernetes.io/enforce: restricted
++    pod-security.kubernetes.io/warn: restricted
++  name: helmfile-infra
++  uid: 13069644-d208-47c6-ac09-be746cb08ebd
++spec:
++  finalizers:
++  - kubernetes
++status:
++  phase: Active
+diff -u -N /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-platform-services /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-platform-services
+--- /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/LIVE-1863327930/v1.Namespace..helmfile-platform-services	2026-11-25 10:35:39
++++ /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/MERGED-1971434936/v1.Namespace..helmfile-platform-services	2026-11-25 10:35:39
+@@ -0,0 +1,20 @@
++apiVersion: v1
++kind: Namespace
++metadata:
++  annotations:
++    helm.sh/resource-policy: keep
++  creationTimestamp: "2026-11-25T03:35:39Z"
++  labels:
++    app.kubernetes.io/part-of: platform-bootstrap
++    kp.platform/release-home-of: k8s-platform-service
++    kubernetes.io/metadata.name: helmfile-platform-services
++    pod-security.kubernetes.io/audit: restricted
++    pod-security.kubernetes.io/enforce: restricted
++    pod-security.kubernetes.io/warn: restricted
++  name: helmfile-platform-services
++  uid: 3a09cb14-dfa6-4b21-a8e0-1794ed3a0fcf
++spec:
++  finalizers:
++  - kubernetes
++status:
++  phase: Active

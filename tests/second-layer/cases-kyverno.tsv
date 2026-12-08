@@ -1,0 +1,11 @@
+id	file	expected	why
+K-P-DEPLOY	p-deploy-ok.yaml	pass	compliant Deployment (pinned image, restricted securityContext)
+K-N-NODENAME-DEPLOY	n-deploy-nodename.yaml	fail	disallow-node-pinning: Deployment pod template sets nodeName (bypasses scheduler, taints, nodeSelector)
+K-N-SCHEDULER-DEPLOY	n-deploy-schedulername.yaml	fail	disallow-node-pinning: Deployment pod template sets schedulerName
+K-N-NODENAME-POD	n-pod-nodename.yaml	fail	disallow-node-pinning: bare Pod with nodeName
+K-N-SCHEDULER-CRON	n-cronjob-schedulername.yaml	fail	disallow-node-pinning: CronJob jobTemplate sets schedulerName
+K-N-NODENAME-JOB	n-job-nodename.yaml	fail	disallow-node-pinning: Job sets nodeName
+K-P-SVC-CLUSTERIP	p-service-clusterip.yaml	pass	Service without externalIPs
+K-P-SVC-LB	p-service-loadbalancer.yaml	pass	LoadBalancer Service without externalIPs (type is not restricted by this policy)
+K-N-SVC-EXTERNALIPS	n-service-externalips.yaml	fail	disallow-service-externalips: ClusterIP Service with externalIPs (CVE-2020-8554)
+K-N-SVC-EXTERNALIPS-LB	n-service-externalips-lb.yaml	fail	disallow-service-externalips: LoadBalancer Service with externalIPs

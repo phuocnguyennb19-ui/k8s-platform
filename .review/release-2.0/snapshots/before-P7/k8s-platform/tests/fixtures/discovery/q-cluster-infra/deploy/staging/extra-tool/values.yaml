@@ -1,0 +1,3 @@
+image:
+  repository: example/extra-tool
+  tag: "1.0.0"

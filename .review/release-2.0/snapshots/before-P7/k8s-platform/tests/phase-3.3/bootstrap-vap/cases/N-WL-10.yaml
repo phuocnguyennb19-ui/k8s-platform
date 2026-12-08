@@ -1,0 +1,33 @@
+{
+ "apiVersion": "apps/v1",
+ "kind": "Deployment",
+ "metadata": {
+  "name": "x-deployment",
+  "namespace": "evil"
+ },
+ "spec": {
+  "selector": {
+   "matchLabels": {
+    "a": "b"
+   }
+  },
+  "template": {
+   "metadata": {
+    "labels": {
+     "a": "b"
+    }
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "c",
+      "image": "busybox:1.36.1",
+      "securityContext": {
+       "privileged": true
+      }
+     }
+    ]
+   }
+  }
+ }
+}

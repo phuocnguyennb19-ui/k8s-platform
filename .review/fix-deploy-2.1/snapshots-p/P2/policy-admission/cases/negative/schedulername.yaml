@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neg-schedulername
+  namespace: pa-app
+  annotations:
+    policy-admission.kp/expect: disallow-node-pinning
+    policy-admission.kp/case: custom schedulerName
+spec:
+  selector:
+    matchLabels:
+      app: neg-schedulername
+  template:
+    metadata:
+      labels:
+        app: neg-schedulername
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: busybox:1.37.0
+          command:
+            - sleep
+            - "3600"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          readinessProbe:
+            exec:
+              command:
+                - "true"
+      schedulerName: my-scheduler

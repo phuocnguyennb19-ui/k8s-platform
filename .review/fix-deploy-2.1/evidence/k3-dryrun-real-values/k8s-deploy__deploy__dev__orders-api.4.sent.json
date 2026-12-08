@@ -1,0 +1,53 @@
+{
+ "apiVersion": "networking.k8s.io/v1",
+ "kind": "Ingress",
+ "metadata": {
+  "name": "orders-api",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/component": "main",
+   "app.kubernetes.io/instance": "orders-api",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "orders-api",
+   "app.kubernetes.io/part-of": "shop",
+   "app.kubernetes.io/version": "1.4.2",
+   "environment": "dev",
+   "helm.sh/chart": "universal-app-2.1.0"
+  },
+  "annotations": {
+   "cert-manager.io/cluster-issuer": "letsencrypt"
+  }
+ },
+ "spec": {
+  "ingressClassName": "nginx",
+  "tls": [
+   {
+    "hosts": [
+     "orders.dev.CHANGEME-base-domain"
+    ],
+    "secretName": "orders-api-tls"
+   }
+  ],
+  "rules": [
+   {
+    "host": "orders.dev.CHANGEME-base-domain",
+    "http": {
+     "paths": [
+      {
+       "path": "/",
+       "pathType": "Prefix",
+       "backend": {
+        "service": {
+         "name": "orders-api",
+         "port": {
+          "name": "http"
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

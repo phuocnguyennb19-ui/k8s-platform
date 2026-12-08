@@ -1,0 +1,6 @@
+# Overlay on examples/13-daemonset.yaml: runnable image; the example's exec probe calls its own binary, replaced by `true`.
+image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
+deployment:
+  readinessProbe:
+    exec:
+      command: ["true"]

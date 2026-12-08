@@ -1,0 +1,27 @@
+{
+    "apiVersion": "v1",
+    "data": {
+        "API_PIN": "ODc2NTQzMjE="
+    },
+    "kind": "Secret",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Secret\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/instance\":\"vanilla-full\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"vanilla-full\",\"app.kubernetes.io/version\":\"6.9.2\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"vanilla-full\",\"namespace\":\"kp-test\"},\"stringData\":{\"API_PIN\":\"87654321\"},\"type\":\"Opaque\"}\n",
+            "meta.helm.sh/release-name": "vanilla-full",
+            "meta.helm.sh/release-namespace": "kp-test"
+        },
+        "creationTimestamp": "2026-12-01T06:45:54Z",
+        "labels": {
+            "app.kubernetes.io/instance": "vanilla-full",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "vanilla-full",
+            "app.kubernetes.io/version": "6.9.2",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "vanilla-full",
+        "namespace": "kp-test",
+        "resourceVersion": "6883",
+        "uid": "f2f0970e-7769-4208-948b-c6f515aee299"
+    },
+    "type": "Opaque"
+}

@@ -1,0 +1,38 @@
+{
+ "apiVersion": "apps/v1",
+ "kind": "StatefulSet",
+ "metadata": {
+  "name": "x-statefulset",
+  "namespace": "external-secrets"
+ },
+ "spec": {
+  "selector": {
+   "matchLabels": {
+    "a": "b"
+   }
+  },
+  "template": {
+   "metadata": {
+    "labels": {
+     "a": "b"
+    }
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "c",
+      "image": "busybox:1.36.1"
+     }
+    ],
+    "volumes": [
+     {
+      "name": "h",
+      "hostPath": {
+       "path": "/"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

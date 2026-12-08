@@ -1,0 +1,1128 @@
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/01-default.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/01-default.yaml	2026-12-01 14:44:15
+@@ -69,6 +69,10 @@
+             requests:
+               cpu: 50m
+               memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/03-config-secret.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/03-config-secret.yaml	2026-12-01 14:44:15
+@@ -113,6 +113,16 @@
+                 name: demo
+             - secretRef:
+                 name: demo
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/04-hpa-pdb.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/04-hpa-pdb.yaml	2026-12-01 14:44:15
+@@ -98,6 +98,10 @@
+             requests:
+               cpu: 200m
+               memory: 256Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/05-worker.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/05-worker.yaml	2026-12-01 14:44:15
+@@ -89,6 +89,11 @@
+             requests:
+               cpu: 250m
+               memory: 256Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -149,6 +154,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/06-cronjobs.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/06-cronjobs.yaml	2026-12-01 14:44:15
+@@ -66,6 +66,12 @@
+               command:
+                 - ./orders
+                 - cleanup
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+@@ -124,6 +130,12 @@
+               command:
+                 - ./orders
+                 - report
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/07-jobs.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/07-jobs.yaml	2026-12-01 14:44:15
+@@ -63,6 +63,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -109,6 +119,12 @@
+           command:
+             - ./orders
+             - reindex
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -164,6 +180,12 @@
+           envFrom:
+             - secretRef:
+                 name: orders-db
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -213,6 +235,12 @@
+           command:
+             - ./orders
+             - seed
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/08-persistence.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/08-persistence.yaml	2026-12-01 14:44:15
+@@ -82,6 +82,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/09-init-sidecars.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/09-init-sidecars.yaml	2026-12-01 14:44:16
+@@ -92,6 +92,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -107,6 +117,12 @@
+           ports:
+           - containerPort: 9100
+             name: metrics
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/10-platform-eks.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/10-platform-eks.yaml	2026-12-01 14:44:16
+@@ -166,6 +166,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /healthz
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/11-platform-k3s.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/11-platform-k3s.yaml	2026-12-01 14:44:16
+@@ -110,6 +110,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/12-statefulset.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/12-statefulset.yaml	2026-12-01 14:44:16
+@@ -147,6 +147,16 @@
+           ports:
+             - containerPort: 8080
+               name: http
++          resources:
++            limits:
++              memory: 1Gi
++            requests:
++              cpu: 250m
++              memory: 512Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/13-daemonset.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/13-daemonset.yaml	2026-12-01 14:44:16
+@@ -65,6 +65,11 @@
+             requests:
+               cpu: 10m
+               memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./node-agent
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/14-httproute.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/14-httproute.yaml	2026-12-01 14:44:16
+@@ -88,6 +88,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 128Mi
++            requests:
++              cpu: 50m
++              memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/15-container-options.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/15-container-options.yaml	2026-12-01 14:44:16
+@@ -114,6 +114,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/16-production.yaml	2026-12-01 10:35:14
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/16-production.yaml	2026-12-01 14:44:16
+@@ -621,6 +621,12 @@
+           command:
+             - ./orders-api
+             - migrate
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.0/17-workload-isolation.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.0/17-workload-isolation.yaml	2026-12-01 14:44:16
+@@ -154,6 +154,16 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -228,6 +238,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./thumbnailer
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -336,6 +351,12 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/01-default.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/01-default.yaml	2026-12-01 14:44:16
+@@ -69,6 +69,10 @@
+             requests:
+               cpu: 50m
+               memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/03-config-secret.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/03-config-secret.yaml	2026-12-01 14:44:16
+@@ -113,6 +113,16 @@
+                 name: demo
+             - secretRef:
+                 name: demo
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/04-hpa-pdb.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/04-hpa-pdb.yaml	2026-12-01 14:44:16
+@@ -98,6 +98,10 @@
+             requests:
+               cpu: 200m
+               memory: 256Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/05-worker.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/05-worker.yaml	2026-12-01 14:44:16
+@@ -89,6 +89,11 @@
+             requests:
+               cpu: 250m
+               memory: 256Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -149,6 +154,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/06-cronjobs.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/06-cronjobs.yaml	2026-12-01 14:44:16
+@@ -66,6 +66,12 @@
+               command:
+                 - ./orders
+                 - cleanup
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+@@ -124,6 +130,12 @@
+               command:
+                 - ./orders
+                 - report
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/07-jobs.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/07-jobs.yaml	2026-12-01 14:44:16
+@@ -63,6 +63,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -109,6 +119,12 @@
+           command:
+             - ./orders
+             - reindex
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -164,6 +180,12 @@
+           envFrom:
+             - secretRef:
+                 name: orders-db
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -213,6 +235,12 @@
+           command:
+             - ./orders
+             - seed
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/08-persistence.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/08-persistence.yaml	2026-12-01 14:44:16
+@@ -82,6 +82,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/09-init-sidecars.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/09-init-sidecars.yaml	2026-12-01 14:44:16
+@@ -92,6 +92,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -107,6 +117,12 @@
+           ports:
+           - containerPort: 9100
+             name: metrics
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/10-platform-eks.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/10-platform-eks.yaml	2026-12-01 14:44:16
+@@ -166,6 +166,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /healthz
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/11-platform-k3s.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/11-platform-k3s.yaml	2026-12-01 14:44:17
+@@ -110,6 +110,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/12-statefulset.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/12-statefulset.yaml	2026-12-01 14:44:17
+@@ -147,6 +147,16 @@
+           ports:
+             - containerPort: 8080
+               name: http
++          resources:
++            limits:
++              memory: 1Gi
++            requests:
++              cpu: 250m
++              memory: 512Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/13-daemonset.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/13-daemonset.yaml	2026-12-01 14:44:17
+@@ -65,6 +65,11 @@
+             requests:
+               cpu: 10m
+               memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./node-agent
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/14-httproute.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/14-httproute.yaml	2026-12-01 14:44:17
+@@ -88,6 +88,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 128Mi
++            requests:
++              cpu: 50m
++              memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/15-container-options.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/15-container-options.yaml	2026-12-01 14:44:17
+@@ -114,6 +114,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/16-production.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/16-production.yaml	2026-12-01 14:44:17
+@@ -621,6 +621,12 @@
+           command:
+             - ./orders-api
+             - migrate
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.30.14/17-workload-isolation.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.30.14/17-workload-isolation.yaml	2026-12-01 14:44:17
+@@ -154,6 +154,16 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -228,6 +238,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./thumbnailer
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -336,6 +351,12 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/01-default.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/01-default.yaml	2026-12-01 14:44:17
+@@ -69,6 +69,10 @@
+             requests:
+               cpu: 50m
+               memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/03-config-secret.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/03-config-secret.yaml	2026-12-01 14:44:17
+@@ -113,6 +113,16 @@
+                 name: demo
+             - secretRef:
+                 name: demo
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/04-hpa-pdb.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/04-hpa-pdb.yaml	2026-12-01 14:44:17
+@@ -98,6 +98,10 @@
+             requests:
+               cpu: 200m
+               memory: 256Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/05-worker.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/05-worker.yaml	2026-12-01 14:44:17
+@@ -89,6 +89,11 @@
+             requests:
+               cpu: 250m
+               memory: 256Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -149,6 +154,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./orders
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/06-cronjobs.yaml	2026-12-01 10:35:15
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/06-cronjobs.yaml	2026-12-01 14:44:17
+@@ -66,6 +66,12 @@
+               command:
+                 - ./orders
+                 - cleanup
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+@@ -124,6 +130,12 @@
+               command:
+                 - ./orders
+                 - report
++              resources:
++                limits:
++                  memory: 256Mi
++                requests:
++                  cpu: 100m
++                  memory: 128Mi
+               securityContext:
+                 allowPrivilegeEscalation: false
+                 capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/07-jobs.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/07-jobs.yaml	2026-12-01 14:44:17
+@@ -63,6 +63,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -109,6 +119,12 @@
+           command:
+             - ./orders
+             - reindex
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -164,6 +180,12 @@
+           envFrom:
+             - secretRef:
+                 name: orders-db
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -213,6 +235,12 @@
+           command:
+             - ./orders
+             - seed
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/08-persistence.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/08-persistence.yaml	2026-12-01 14:44:17
+@@ -82,6 +82,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/09-init-sidecars.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/09-init-sidecars.yaml	2026-12-01 14:44:17
+@@ -92,6 +92,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -107,6 +117,12 @@
+           ports:
+           - containerPort: 9100
+             name: metrics
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/10-platform-eks.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/10-platform-eks.yaml	2026-12-01 14:44:18
+@@ -166,6 +166,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /healthz
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/11-platform-k3s.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/11-platform-k3s.yaml	2026-12-01 14:44:18
+@@ -110,6 +110,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/12-statefulset.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/12-statefulset.yaml	2026-12-01 14:44:18
+@@ -147,6 +147,16 @@
+           ports:
+             - containerPort: 8080
+               name: http
++          resources:
++            limits:
++              memory: 1Gi
++            requests:
++              cpu: 250m
++              memory: 512Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/13-daemonset.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/13-daemonset.yaml	2026-12-01 14:44:18
+@@ -65,6 +65,11 @@
+             requests:
+               cpu: 10m
+               memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./node-agent
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/14-httproute.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/14-httproute.yaml	2026-12-01 14:44:18
+@@ -88,6 +88,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 128Mi
++            requests:
++              cpu: 50m
++              memory: 64Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/15-container-options.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/15-container-options.yaml	2026-12-01 14:44:18
+@@ -114,6 +114,16 @@
+             - containerPort: 8080
+               name: http
+               protocol: TCP
++          resources:
++            limits:
++              memory: 32Mi
++            requests:
++              cpu: 10m
++              memory: 16Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/16-production.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/16-production.yaml	2026-12-01 14:44:18
+@@ -621,6 +621,12 @@
+           command:
+             - ./orders-api
+             - migrate
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+--- /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/baseline/render/./examples/1.37.3/17-workload-isolation.yaml	2026-12-01 10:35:16
++++ /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/fix-deploy-2.1/gates/P1/render/./examples/1.37.3/17-workload-isolation.yaml	2026-12-01 14:44:18
+@@ -154,6 +154,16 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
++          readinessProbe:
++            httpGet:
++              path: /ready
++              port: http
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -228,6 +238,11 @@
+             requests:
+               cpu: 100m
+               memory: 128Mi
++          readinessProbe:
++            exec:
++              command:
++              - ./thumbnailer
++              - healthcheck
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:
+@@ -336,6 +351,12 @@
+               value: "json"
+             - name: "LOG_LEVEL"
+               value: "info"
++          resources:
++            limits:
++              memory: 256Mi
++            requests:
++              cpu: 100m
++              memory: 128Mi
+           securityContext:
+             allowPrivilegeEscalation: false
+             capabilities:

@@ -1,0 +1,13 @@
+# NET-04 step 3: allow role=allowed-client -> app=server:8080; client-other must stay blocked.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: server-allow-allowed-client
+  namespace: phase-33-connectivity-test
+  labels: {kp.test/phase: "3.3"}
+spec:
+  podSelector: {matchLabels: {app: server}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {role: allowed-client}}}]
+      ports: [{protocol: TCP, port: 8080}]

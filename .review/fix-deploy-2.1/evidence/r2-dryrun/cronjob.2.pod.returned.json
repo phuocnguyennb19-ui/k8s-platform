@@ -1,0 +1,89 @@
+{
+    "apiVersion": "v1",
+    "kind": "Pod",
+    "metadata": {
+        "annotations": {
+            "checksum/config": "145027419eb45d7b5a289f7ca36a1ea3a27d4a7fd2e73cb04e9b16b41bb41740",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Pod\",\"metadata\":{\"annotations\":{\"checksum/config\":\"145027419eb45d7b5a289f7ca36a1ea3a27d4a7fd2e73cb04e9b16b41bb41740\"},\"labels\":{\"app.kubernetes.io/component\":\"cronjob-tick\",\"app.kubernetes.io/instance\":\"cronjob\",\"app.kubernetes.io/name\":\"cronjob\"},\"name\":\"cronjob-tick-tpl\",\"namespace\":\"kp-test\"},\"spec\":{\"automountServiceAccountToken\":false,\"containers\":[{\"command\":[\"sh\",\"-c\",\"date\"],\"envFrom\":[{\"configMapRef\":{\"name\":\"cronjob\"}}],\"image\":\"busybox:1.37.0\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"app\",\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true}}],\"restartPolicy\":\"Never\",\"securityContext\":{\"fsGroup\":10001,\"runAsGroup\":10001,\"runAsNonRoot\":true,\"runAsUser\":10001,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}}}}\n"
+        },
+        "creationTimestamp": "2026-12-01T06:17:31Z",
+        "labels": {
+            "app.kubernetes.io/component": "cronjob-tick",
+            "app.kubernetes.io/instance": "cronjob",
+            "app.kubernetes.io/name": "cronjob"
+        },
+        "name": "cronjob-tick-tpl",
+        "namespace": "kp-test",
+        "uid": "13f94df6-44c8-4c9b-aefd-0de7e546cdbc"
+    },
+    "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+            {
+                "command": [
+                    "sh",
+                    "-c",
+                    "date"
+                ],
+                "envFrom": [
+                    {
+                        "configMapRef": {
+                            "name": "cronjob"
+                        }
+                    }
+                ],
+                "image": "busybox:1.37.0",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "app",
+                "resources": {},
+                "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                        "drop": [
+                            "ALL"
+                        ]
+                    },
+                    "readOnlyRootFilesystem": true
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+            }
+        ],
+        "dnsPolicy": "ClusterFirst",
+        "enableServiceLinks": true,
+        "preemptionPolicy": "PreemptLowerPriority",
+        "priority": 0,
+        "restartPolicy": "Never",
+        "schedulerName": "default-scheduler",
+        "securityContext": {
+            "fsGroup": 10001,
+            "runAsGroup": 10001,
+            "runAsNonRoot": true,
+            "runAsUser": 10001,
+            "seccompProfile": {
+                "type": "RuntimeDefault"
+            }
+        },
+        "serviceAccount": "default",
+        "serviceAccountName": "default",
+        "terminationGracePeriodSeconds": 30,
+        "tolerations": [
+            {
+                "effect": "NoExecute",
+                "key": "node.kubernetes.io/not-ready",
+                "operator": "Exists",
+                "tolerationSeconds": 300
+            },
+            {
+                "effect": "NoExecute",
+                "key": "node.kubernetes.io/unreachable",
+                "operator": "Exists",
+                "tolerationSeconds": 300
+            }
+        ]
+    },
+    "status": {
+        "phase": "Pending",
+        "qosClass": "BestEffort"
+    }
+}

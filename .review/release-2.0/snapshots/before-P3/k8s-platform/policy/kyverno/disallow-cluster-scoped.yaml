@@ -1,0 +1,26 @@
+# SEC-03 (repo consumer): release app/service không được tạo object cấp cluster. Namespace của repo consumer chỉ do
+# release namespaces-<repo> tạo; scripts/validate-repo.sh không chạy policy này trên release namespaces-*.
+# Ngoại lệ: policies/cluster-scoped-allowlist.yaml của repo (validate-repo.sh sinh PolicyException).
+# Kyverno >= 1.20: chỉ còn policies.kyverno.io (CEL); kyverno.io/v1 ClusterPolicy không còn được thực thi.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-cluster-scoped
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: ["*"]
+  validationActions: [Deny]
+  validations:
+    - expression: >-
+        !(object.kind in ['APIService', 'ClusterIssuer', 'ClusterRole', 'ClusterRoleBinding', 'ClusterSecretStore',
+        'CustomResourceDefinition', 'IngressClass', 'MutatingWebhookConfiguration', 'Namespace', 'PersistentVolume',
+        'PriorityClass', 'StorageClass', 'ValidatingWebhookConfiguration', 'ValidatingAdmissionPolicy',
+        'ValidatingAdmissionPolicyBinding'])
+      messageExpression: >-
+        object.kind + '/' + object.metadata.name + ': object cấp cluster không được tạo từ repo consumer (thuộc k8s-cluster-infra)'

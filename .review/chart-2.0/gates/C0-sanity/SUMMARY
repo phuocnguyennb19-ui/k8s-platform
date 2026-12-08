@@ -1,0 +1,5 @@
+lint         PASS
+validate     PASS (264 PASS, 0 FAIL) matrix 1.30.0 1.30.14 1.37.3
+kubeconform  PASS (154 PASS, 0 FAIL, skipped schemas: 0, failed renders not validated: 7)
+vs 1.4.1x    identity/selector errors: 0, render ok->failed: 0, files differing beyond helm.sh/chart: 6
+vs 1.5       identity/selector errors: 0, render ok->failed: 0, files differing beyond helm.sh/chart: 0

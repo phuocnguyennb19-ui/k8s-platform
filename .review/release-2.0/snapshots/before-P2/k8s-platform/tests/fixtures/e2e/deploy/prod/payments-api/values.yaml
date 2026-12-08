@@ -1,0 +1,53 @@
+# Test-only service for scripts/e2e.sh (never deployed outside the temporary cluster).
+# Converted 2026-11-17 from tests/fixtures/e2e/services/payments-api/ (values.yaml + prod.yaml + release.yaml).
+# payments-api — gọi orders-api; thứ tự sau orders-api không còn khai báo (needs bỏ ở platform 4.0.0; mọi app chỉ cần namespaces + infra).
+namespaceOverride: payments
+image:
+  repository: team-payments/payments-api
+  tag: "3.1.0"
+env:
+  ORDERS_API_URL: http://orders-api.orders.svc.cluster.local
+deployment:
+  ports:
+    - name: http
+      containerPort: 8080
+      protocol: TCP
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: http
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: http
+  replicas: 3
+service:
+  enabled: true
+  ports:
+    - {name: http, port: 80, targetPort: http, protocol: TCP}
+serviceMonitor:
+  enabled: true
+# NetworkPolicy (bật ở prod, AUDIT F-02). Vào: Prometheus (namespace monitoring) scrape port http.
+# Ra: orders-api (namespace orders), và 443 — GIẢ ĐỊNH payments-api gọi API thanh toán/AWS qua HTTPS (team payments xác nhận hoặc bỏ).
+networkPolicy:
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports:
+        - {port: http, protocol: TCP}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: orders}
+    - ports:
+        - {port: 443, protocol: TCP}
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1

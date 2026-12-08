@@ -1,0 +1,4 @@
+# Infra component of the dev cluster only (fixture).
+chart: oci://registry.example.com/charts/extra-tool
+chartVersion: 1.2.3
+namespace: extra-tool

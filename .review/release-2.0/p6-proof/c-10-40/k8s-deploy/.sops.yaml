@@ -1,0 +1,25 @@
+# SOPS creation rules for k8s-deploy application secrets (deploy/<env>/<app>/secrets.yaml) (split from k8s-platform/.sops.yaml, migrate 2026-11-20).
+# sops / helm-secrets read this file from the repo root. Guide: k8s-platform/docs/PLATFORM.md (Secrets).
+#
+# - First matching rule wins. A secrets file whose path matches no rule cannot be encrypted
+#   (sops error "no matching creation rules found"): fail closed, never plaintext.
+# - One KMS key per environment, in that environment's account. CI decrypts with the env's role of THIS repo
+#   (kms:Decrypt on that key only), so a dev role can never read prod secrets.
+# - dev also has an age recipient so developers can edit/decrypt dev secrets locally. staging/prod are KMS only.
+# PLACEHOLDERS (sops fails until replaced, by design): CHANGEME-aws-account-id-<env>, CHANGEME-kms-key-id-<env>,
+#   CHANGEME-age-recipient-team.
+# encrypted_regex '^(data|stringData)$' (SEC-07): secrets live ONLY under secret.stringData / secret.data (chart contract;
+# helmfile.yaml.gotmpl refuses any other top-level key); other keys (enabled, type) stay readable for review.
+creation_rules:
+  - path_regex: (^|/)deploy/dev/[a-z0-9][-a-z0-9]*/secrets\.yaml$
+    encrypted_regex: &enc '^(data|stringData)$'
+    kms: arn:aws:kms:ap-southeast-1:CHANGEME-aws-account-id-dev:key/CHANGEME-kms-key-id-dev
+    age: CHANGEME-age-recipient-team
+
+  - path_regex: (^|/)deploy/staging/[a-z0-9][-a-z0-9]*/secrets\.yaml$
+    encrypted_regex: *enc
+    kms: arn:aws:kms:ap-southeast-1:CHANGEME-aws-account-id-staging:key/CHANGEME-kms-key-id-staging
+
+  - path_regex: (^|/)deploy/prod/[a-z0-9][-a-z0-9]*/secrets\.yaml$
+    encrypted_regex: *enc
+    kms: arn:aws:kms:ap-southeast-1:CHANGEME-aws-account-id-prod:key/CHANGEME-kms-key-id-prod

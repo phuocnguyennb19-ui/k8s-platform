@@ -1,0 +1,44 @@
+{
+ "apiVersion": "autoscaling/v2",
+ "kind": "HorizontalPodAutoscaler",
+ "metadata": {
+  "name": "orders-api",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/component": "main",
+   "app.kubernetes.io/instance": "orders-api",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "orders-api",
+   "app.kubernetes.io/part-of": "shop",
+   "app.kubernetes.io/version": "1.4.2",
+   "environment": "staging",
+   "helm.sh/chart": "universal-app-2.1.0"
+  }
+ },
+ "spec": {
+  "scaleTargetRef": {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "orders-api"
+  },
+  "minReplicas": 2,
+  "maxReplicas": 3,
+  "metrics": [
+   {
+    "resource": {
+     "name": "cpu",
+     "target": {
+      "averageUtilization": 70,
+      "type": "Utilization"
+     }
+    },
+    "type": "Resource"
+   }
+  ],
+  "behavior": {
+   "scaleDown": {
+    "stabilizationWindowSeconds": 300
+   }
+  }
+ }
+}

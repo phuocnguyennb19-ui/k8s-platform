@@ -1,0 +1,279 @@
+# =============================================================================
+# k8s-cluster-infra — Helmfile v1 entry point: hạ tầng cấp cluster + namespace hạ tầng. Không có app, không có shared service.
+#   cd k8s-cluster-infra && helmfile -e <env> <command>
+# Một env = một cluster: environments/<env>.yaml (cấu hình Helmfile) + clusters/<env>/infra/<component>/ + namespaces/<env>.yaml.
+# Phần 1 (trước ---): environments = mọi environments/<env>.yaml; nội dung thành `.Values.environment` (schema: schemas/environment.yaml).
+# Phần 2: release namespaces-infra (releaseHome helmfile-infra), platform-rbac (tier bootstrap) + platform-vap (tier bootstrap-policy), cả hai ở kube-system, + một release cho mỗi clusters/<env>/infra/<component>/release.yaml.
+# Logic infra giữ nguyên từ k8s-platform/helmfile.yaml.gotmpl (platform 4.0.0); chỉ phần app discovery bị bỏ và release
+# `namespaces` đổi thành `namespaces-infra` chỉ chứa namespace hạ tầng (migrate 2026-11-20, bước 1).
+# APP_CHART=<đường dẫn chart local>: chỉ dùng khi test (chart universal-app chưa phát hành); CI từ chối biến này.
+# Minimum Helmfile: v1.0. Verified with v1.4.2.
+# =============================================================================
+{{- if not (isDir "environments") }}{{ fail "thiếu thư mục environments/ (chạy helmfile từ thư mục k8s-cluster-infra?)" }}{{ end }}
+{{- if not (isFile (printf "environments/%s.yaml" .Environment.Name)) }}
+  {{- fail (printf "môi trường '%s' không được hỗ trợ: không có environments/%s.yaml; không fallback sang env khác" .Environment.Name .Environment.Name) }}
+{{- end }}
+environments:
+{{- range $e := readDirEntries "environments" }}
+  {{- if and (not $e.IsDir) (hasSuffix ".yaml" $e.Name) }}
+  {{- $n := trimSuffix ".yaml" $e.Name }}
+  {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $n) }}{{ fail (printf "environments/%s: tên môi trường phải là DNS-1123" $e.Name) }}{{ end }}
+  {{ $n }}:
+    values:
+      - environment:
+          {{- readFile (printf "environments/%s" $e.Name) | fromYaml | default dict | toYaml | nindent 10 }}
+  {{- end }}
+{{- end }}
+---
+{{- $env := .Environment.Name }}
+{{- $E := .Values.environment | default dict }}
+{{- $where := printf "environments/%s.yaml" $env }}
+
+{{- /* ---------- environment schema: key lạ hoặc sai kiểu -> fail ---------- */}}
+{{- $schema := readFile "schemas/environment.yaml" | fromYaml }}
+{{- $kinds := dict "string" (list "string") "bool" (list "bool") "int" (list "int" "int64" "float64") "map" (list "map") "list" (list "slice") }}
+{{- if not (kindIs "map" .Values.environment) }}{{ fail (printf "%s: rỗng hoặc không phải map" $where) }}{{ end }}
+{{- range $k, $v := $E }}
+  {{- if not (hasKey $schema $k) }}{{ fail (printf "%s: key '%s' không có trong schemas/environment.yaml (cho phép: %s)" $where $k (keys $schema | sortAlpha | join ", ")) }}{{ end }}
+  {{- if not (has (kindOf $v) (index $kinds (index $schema $k))) }}{{ fail (printf "%s: '%s' phải là %s (đang là %s)" $where $k (index $schema $k) (kindOf $v)) }}{{ end }}
+  {{- if kindIs "map" $v }}
+    {{- range $sk, $sv := $v }}
+      {{- $path := printf "%s.%s" $k $sk }}
+      {{- if not (hasKey $schema $path) }}{{ fail (printf "%s: key '%s' không có trong schemas/environment.yaml" $where $path) }}{{ end }}
+      {{- if not (has (kindOf $sv) (index $kinds (index $schema $path))) }}{{ fail (printf "%s: '%s' phải là %s (đang là %s)" $where $path (index $schema $path) (kindOf $sv)) }}{{ end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- range $req := list "env" "provider" "kubeContext" "kubeVersion" "appChart" "helmDefaults" }}
+  {{- if not (hasKey $E $req) }}{{ fail (printf "%s: thiếu %s" $where $req) }}{{ end }}
+{{- end }}
+{{- if ne $E.env $env }}{{ fail (printf "%s: env '%s' phải trùng tên file" $where $E.env) }}{{ end }}
+{{- /* provider: lớp riêng nền tảng. Core (values.yaml) không chứa gì của cloud; clusters/<env>/infra/<c>/provider-<p>.yaml
+     chỉ nạp cho env có provider <p>; release.yaml `providers: [...]` giới hạn component theo provider. */}}
+{{- $provider := $E.provider }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $provider) }}{{ fail (printf "%s: provider '%s' phải là DNS-1123 (vd generic, aws)" $where $provider) }}{{ end }}
+
+{{- /* ---------- chart của namespaces-infra (ngoại lệ appChart); APP_CHART = chart local (bỏ version) ---------- */}}
+{{- $acChart := $E.appChart.chart | default "" }}
+{{- $acVersion := toString ($E.appChart.version | default "") }}
+{{- if env "APP_CHART" }}
+  {{- $acChart = env "APP_CHART" }}{{ $acVersion = "" }}
+{{- else }}
+  {{- if not (hasPrefix "oci://" $acChart) }}{{ fail (printf "%s: appChart.chart '%s' phải là oci://<registry>/<path>/<chart>" $where $acChart) }}{{ end }}
+  {{- if not (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $acVersion) }}
+    {{- fail (printf "%s: appChart.version '%s' phải là SemVer cố định (không latest, không range)" $where $acVersion) }}
+  {{- end }}
+{{- end }}
+
+{{- /* universal-app >= 2.0.0 (D64 of k8s-platform): the releases that carry platform objects through extraObjects (Namespace,
+     RBAC, admission, ClusterIssuer) need platform.extraObjects.mode=infrastructure. Chart 1.x has no such key and its schema
+     rejects it, so the flag follows the chart: pinned chart = appChart.version >= 2.0.0; local chart (APP_CHART, tests) = its
+     values.schema.json declares platform.extraObjects. Raising the pin therefore switches the flag in the same change.
+     Never set by application values. */}}
+{{- $carrierMode := false }}
+{{- if env "APP_CHART" }}
+  {{- $acSchema := readFile (printf "%s/values.schema.json" (env "APP_CHART")) | fromJson }}
+  {{- $carrierMode = hasKey (dig "properties" "platform" "properties" dict $acSchema) "extraObjects" }}
+{{- else }}
+  {{- $carrierMode = ge (semver $acVersion).Major 2 }}
+{{- end }}
+{{- $infraValues := dict }}
+{{- if $carrierMode }}{{ $infraValues = dict "platform" (dict "extraObjects" (dict "mode" "infrastructure")) }}{{ end }}
+
+{{- /* ---------- ranh giới namespace: policies/namespaces.yaml + namespaces/<env>.yaml ---------- */}}
+{{- $pol := readFile "policies/namespaces.yaml" | fromYaml | default dict }}
+{{- $system := $pol.system | default list }}
+{{- $nsFile := printf "namespaces/%s.yaml" $env }}
+{{- if not (isFile $nsFile) }}{{ fail (printf "thiếu %s (namespace hạ tầng của cluster %s)" $nsFile $env) }}{{ end }}
+{{- $infraLevels := (readFile $nsFile | fromYaml | default dict).infraNamespaces | default dict }}
+{{- if not $infraLevels }}{{ fail (printf "%s: infraNamespaces rỗng" $nsFile) }}{{ end }}
+{{- /* rbac/<env>.yaml: danh tính deploy + releaseHome của mọi repo (tạo bởi release bootstrap platform-rbac) */}}
+{{- $rbacFile := printf "rbac/%s.yaml" $env }}
+{{- $rbac := dict }}
+{{- if isFile $rbacFile }}{{ $rbac = readFile $rbacFile | fromYaml | default dict }}{{ end }}
+{{- $releaseHome := $pol.releaseHome | default "kube-system" }}
+{{- $releaseHomes := list }}
+{{- with $rbac.clusterInfra }}
+  {{- if ne .releaseHome $releaseHome }}{{ fail (printf "%s: clusterInfra.releaseHome '%s' khác policies/namespaces.yaml releaseHome '%s'" $rbacFile .releaseHome $releaseHome) }}{{ end }}
+  {{- $releaseHomes = append $releaseHomes .releaseHome }}
+{{- end }}
+{{- range $_, $c := $rbac.consumers | default dict }}{{ $releaseHomes = append $releaseHomes $c.releaseHome }}{{ end }}
+{{- if ne (len $releaseHomes) (len ($releaseHomes | uniq)) }}{{ fail (printf "%s: hai repo dùng chung một releaseHome" $rbacFile) }}{{ end }}
+{{- range $ns, $lvl := $infraLevels }}
+  {{- if has $ns $system }}{{ fail (printf "%s: '%s' là namespace hệ thống (policies/namespaces.yaml), không được sở hữu" $nsFile $ns) }}{{ end }}
+  {{- if has $ns $releaseHomes }}{{ fail (printf "%s: '%s' là releaseHome (rbac/%s.yaml), không phải namespace hạ tầng" $nsFile $ns $env) }}{{ end }}
+  {{- if not (has $lvl (list "privileged" "baseline" "restricted")) }}{{ fail (printf "%s: mức Pod Security '%v' của %s không hợp lệ" $nsFile $lvl $ns) }}{{ end }}
+{{- end }}
+
+{{- /* ---------- infra discovery: clusters/<env>/infra/<name>/release.yaml của CHÍNH cluster này; thư mục "_" là thư mục hệ thống ---------- */}}
+{{- $id := printf "clusters/%s/infra" $env }}
+{{- range $d := list $id (printf "%s/_shared" $id) }}
+  {{- if not (isDir $d) }}{{ fail (printf "thiếu thư mục %s/" $d) }}{{ end }}
+{{- end }}
+{{- if isDir (printf "%s/namespaces" $id) }}{{ fail (printf "%s/namespaces/: bố cục cũ (k8s-platform 4.0.0); namespace hạ tầng nằm ở %s" $id $nsFile) }}{{ end }}
+{{- $metaKeys := list "enabled" "installed" "disableValidationOnInstall" "namespace" "chart" "chartVersion" "environments" "providers" "needs" "labels" "strategicMergePatches" "jsonPatches" "values" }}
+{{- $infra := dict }}
+{{- range $entry := readDirEntries $id }}
+  {{- $dir := printf "%s/%s" $id $entry.Name }}
+  {{- if and $entry.IsDir (not (hasPrefix "_" $entry.Name)) }}
+    {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $entry.Name) }}{{ fail (printf "%s: tên thư mục phải là DNS-1123" $dir) }}{{ end }}
+    {{- if hasPrefix "namespaces" $entry.Name }}{{ fail (printf "%s: tên dành riêng cho release namespaces-*" $dir) }}{{ end }}
+    {{- if not (isFile (printf "%s/release.yaml" $dir)) }}{{ fail (printf "%s: thiếu release.yaml (chart, chartVersion, namespace)" $dir) }}{{ end }}
+    {{- $meta := readFile (printf "%s/release.yaml" $dir) | fromYaml | default dict }}
+    {{- if not (dig "chart" "" $meta) }}{{ fail (printf "%s/release.yaml: thiếu chart" $dir) }}{{ end }}
+    {{- $_ := set $infra $entry.Name (dict "meta" $meta "dir" $dir) }}
+  {{- end }}
+{{- end }}
+
+{{- /* Release metadata validation + defaults. Returns nothing; fills .out.m */}}
+{{- define "infra.meta" }}
+  {{- range $k, $_ := .meta }}
+    {{- if not (has $k $.keys) }}{{ fail (printf "%s: key '%s' không hợp lệ trong release.yaml (cho phép: %s)" $.where $k (join ", " $.keys)) }}{{ end }}
+  {{- end }}
+  {{- $_ := set .out "m" (merge (deepCopy .meta) (dict "namespace" .name "chart" "" "chartVersion" "" "disableValidationOnInstall" false "environments" list "providers" list "needs" list "labels" dict "strategicMergePatches" list "jsonPatches" list "values" list)) }}
+{{- end }}
+
+helmDefaults:
+  kubeContext: {{ required (printf "%s phải khai báo kubeContext" $where) $E.kubeContext | quote }}
+  {{- $E.helmDefaults | toYaml | nindent 2 }}
+
+{{- with (readFile (printf "%s/_shared/repositories.yaml" $id) | fromYaml | default dict).repositories }}
+repositories:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+
+releases:
+{{- /* ===================== namespaces-infra — deploy trước mọi release hạ tầng ===================== */}}
+{{- $objects := list }}
+{{- range $ns := keys $infraLevels | sortAlpha }}
+  {{- $labels := dict "app.kubernetes.io/part-of" "k8s-cluster-infra" "pod-security.kubernetes.io/enforce" (index $infraLevels $ns) "pod-security.kubernetes.io/audit" "restricted" "pod-security.kubernetes.io/warn" "restricted" }}
+  {{- $objects = append $objects (dict "apiVersion" "v1" "kind" "Namespace" "metadata" (dict "name" $ns "annotations" (dict "helm.sh/resource-policy" "keep") "labels" $labels)) }}
+  {{- /* RoleBinding của danh tính infra trong namespace hạ tầng (ClusterRole do platform-rbac tạo) */}}
+  {{- with $rbac.clusterInfra }}
+    {{- range $pair := list (list "apply" "kp-infra-writer" .applyGroup) (list "plan" "kp-app-reader" .planGroup) }}
+      {{- $objects = append $objects (dict "apiVersion" "rbac.authorization.k8s.io/v1" "kind" "RoleBinding" "metadata" (dict "name" (printf "kp-deployer-%s" (index $pair 0)) "namespace" $ns) "roleRef" (dict "apiGroup" "rbac.authorization.k8s.io" "kind" "ClusterRole" "name" (index $pair 1)) "subjects" (list (dict "apiGroup" "rbac.authorization.k8s.io" "kind" "Group" "name" (index $pair 2)))) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+  - name: namespaces-infra
+    namespace: {{ $releaseHome }}
+    chart: {{ $acChart }}
+    {{- if $acVersion }}
+    version: {{ $acVersion | quote }}
+    {{- end }}
+    kubeVersion: {{ $E.kubeVersion | quote }}
+    labels: { group: namespaces, app: namespaces-infra, repo: k8s-cluster-infra }
+    values:
+      - deployment: {enabled: false}
+        serviceAccount: {create: false}
+        extraObjects:
+          {{- toYaml $objects | nindent 10 }}
+      {{- with $infraValues }}
+      - {{ toJson . }}
+      {{- end }}
+
+{{- /* ===================== platform-rbac — TIER BOOTSTRAP (rbac/<env>.yaml) =====================
+     releaseHome của mọi repo + RBAC (VAP ở release platform-vap bên dưới). Chỉ danh tính bootstrap (admin cluster) apply, bằng tay:
+     helmfile-deploy.sh <env> bootstrap. Pipeline thường bỏ qua (selector tier!=bootstrap,tier!=bootstrap-policy). Lưu ở bootstrapHome (kube-system),
+     nơi không danh tính CI nào đọc được Secret. */}}
+{{- if $rbac }}
+  - name: platform-rbac
+    namespace: {{ $rbac.bootstrapHome | default "kube-system" }}
+    chart: {{ $acChart }}
+    {{- if $acVersion }}
+    version: {{ $acVersion | quote }}
+    {{- end }}
+    kubeVersion: {{ $E.kubeVersion | quote }}
+    labels: { group: bootstrap, tier: bootstrap, app: platform-rbac, repo: k8s-cluster-infra }
+    values:
+      - rbac/platform-rbac.yaml.gotmpl
+      {{- with $infraValues }}
+      - {{ toJson . }}
+      {{- end }}
+{{- /* platform-vap — TIER BOOTSTRAP-POLICY: 4 VAP Deny (kp-boundary-*, kp-pod-security), tách khỏi platform-rbac để
+     `--selector tier=bootstrap` không kéo theo VAP. Cũng chỉ danh tính bootstrap apply, bằng tay, sau platform-rbac:
+     helmfile-deploy.sh <env> bootstrap-policy. Pipeline bỏ qua (selector tier!=bootstrap,tier!=bootstrap-policy). */}}
+  - name: platform-vap
+    namespace: {{ $rbac.bootstrapHome | default "kube-system" }}
+    chart: {{ $acChart }}
+    {{- if $acVersion }}
+    version: {{ $acVersion | quote }}
+    {{- end }}
+    kubeVersion: {{ $E.kubeVersion | quote }}
+    labels: { group: bootstrap, tier: bootstrap-policy, app: platform-vap, repo: k8s-cluster-infra }
+    values:
+      - rbac/platform-vap.yaml.gotmpl
+      {{- with $infraValues }}
+      - {{ toJson . }}
+      {{- end }}
+{{- end }}
+
+{{- /* ===================== clusters/<env>/infra/<release> ===================== */}}
+{{- range $name := keys $infra | sortAlpha }}
+  {{- $svc := index $infra $name }}
+  {{- $h := dict }}
+  {{- template "infra.meta" (dict "meta" $svc.meta "keys" $metaKeys "name" $name "where" (printf "%s/release.yaml" $svc.dir) "out" $h) }}
+  {{- $m := $h.m }}
+  {{- $enabled := true }}{{ if hasKey $m "enabled" }}{{ $enabled = $m.enabled }}{{ end }}
+  {{- if and $enabled (or (empty $m.environments) (has $env $m.environments)) (or (empty $m.providers) (has $provider $m.providers)) }}
+    {{- if not (hasKey $infraLevels $m.namespace) }}{{ fail (printf "%s/release.yaml: namespace '%s' không thuộc repo này (khai báo trong %s trước)" $svc.dir $m.namespace $nsFile) }}{{ end }}
+    {{- /* chart: appChart = chart universal-app của env (appChart/APP_CHART, như namespaces-infra): object hạ tầng đơn lẻ
+         (vd ClusterIssuer) khai báo bằng extraObjects trong values.yaml, không cần chart riêng. chartVersion phải để trống. */}}
+    {{- $chart := $m.chart }}{{ $chartVersion := $m.chartVersion }}
+    {{- if eq $m.chart "appChart" }}
+      {{- if $m.chartVersion }}{{ fail (printf "%s/release.yaml: chart appChart lấy version từ %s, không đặt chartVersion" $svc.dir $where) }}{{ end }}
+      {{- $chart = $acChart }}{{ $chartVersion = $acVersion }}
+    {{- end }}
+    {{- $isLocal := or (hasPrefix "." $chart) (hasPrefix "/" $chart) }}
+    {{- if and (not $isLocal) (empty $chartVersion) }}{{ fail (printf "%s: chart '%s' phải pin chartVersion" $svc.dir $chart) }}{{ end }}
+  - name: {{ $name }}
+    namespace: {{ $m.namespace }}
+    chart: {{ $chart }}
+    {{- if $chartVersion }}
+    version: {{ $chartVersion | quote }}
+    {{- end }}
+    kubeVersion: {{ $E.kubeVersion | quote }}
+    {{- if hasKey $m "installed" }}
+    installed: {{ $m.installed }}
+    {{- end }}
+    {{- if $m.disableValidationOnInstall }}
+    disableValidationOnInstall: true
+    {{- end }}
+    labels:
+      {{- merge (dict "group" "infra" "app" $name "repo" "k8s-cluster-infra") ($m.labels | default dict) | toYaml | nindent 6 }}
+    needs:
+      {{- toYaml (concat (list (printf "%s/namespaces-infra" $releaseHome)) $m.needs) | nindent 6 }}
+    values:
+    {{- if isFile (printf "%s/values.yaml.gotmpl" $svc.dir) }}
+      - {{ $svc.dir }}/values.yaml.gotmpl
+    {{- else if isFile (printf "%s/values.yaml" $svc.dir) }}
+      - {{ $svc.dir }}/values.yaml
+    {{- end }}
+    {{- range $m.values }}
+      - {{ $svc.dir }}/{{ . }}
+    {{- end }}
+    {{- if isFile (printf "%s/provider-%s.yaml" $svc.dir $provider) }}
+      - {{ $svc.dir }}/provider-{{ $provider }}.yaml
+    {{- end }}
+    {{- if isFile (printf "%s/%s.yaml" $svc.dir $env) }}
+      - {{ $svc.dir }}/{{ $env }}.yaml
+    {{- end }}
+    {{- if eq $m.chart "appChart" }}
+    {{- with $infraValues }}
+      - {{ toJson . }}
+    {{- end }}
+    {{- end }}
+    {{- if isFile (printf "%s/secrets.%s.enc.yaml" $svc.dir $env) }}
+    secrets:
+      - {{ $svc.dir }}/secrets.{{ $env }}.enc.yaml
+    {{- end }}
+    {{- with $m.strategicMergePatches }}
+    strategicMergePatches:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $m.jsonPatches }}
+    jsonPatches:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

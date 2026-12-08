@@ -1,0 +1,7 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+metadata: {name: v}
+namespaces:
+  - apiVersion: v1
+    kind: Namespace
+    metadata: {name: kube-system}

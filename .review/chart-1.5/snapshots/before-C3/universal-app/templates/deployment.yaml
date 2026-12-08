@@ -1,0 +1,3 @@
+{{- if .Values.deployment.enabled }}
+{{ include "universal-app.deployment" (dict "root" $ "w" .Values.deployment "suffix" "" "component" "main" "autoscaling" .Values.autoscaling "main" true "kind" (.Values.deployment.kind | default "Deployment")) }}
+{{- end }}

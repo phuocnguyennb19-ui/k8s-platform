@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neg-latest
+  namespace: pa-app
+  annotations:
+    policy-admission.kp/expect: require-pinned-images
+    policy-admission.kp/case: image tag latest
+spec:
+  selector:
+    matchLabels:
+      app: neg-latest
+  template:
+    metadata:
+      labels:
+        app: neg-latest
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: busybox:latest
+          command:
+            - sleep
+            - "3600"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          readinessProbe:
+            exec:
+              command:
+                - "true"

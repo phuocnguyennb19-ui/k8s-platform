@@ -1,0 +1,23 @@
+# Kyverno "test" mode for run.sh (FU-15 S0, 2026-12-01): only what enforcing policy/kyverno needs.
+# Every policy there is a policies.kyverno.io ValidatingPolicy with validationActions [Deny] (no generate, mutate, cleanup,
+# image verification), enforced by the admission controller alone:
+#   backgroundController  generate / mutate-existing rules            -> not used, off
+#   cleanupController     CleanupPolicy, TTL label cleanup             -> not used, off
+#   reportsController     PolicyReports (background scan, audit)       -> not needed to enforce, off
+#   webhooksCleanup       pre-delete hook (kubectl image) on uninstall -> the test deletes the whole cluster, off
+# One admission replica with bounded resources keeps the kind node responsive on a laptop (four clusters at ~850% CPU of
+# 10 made the default install time out, 2026-12-01).
+admissionController:
+  replicas: 1
+  container:
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 384Mi}
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+reportsController:
+  enabled: false
+webhooksCleanup:
+  enabled: false

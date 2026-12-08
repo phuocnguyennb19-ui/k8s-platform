@@ -1,0 +1,11 @@
+# external-dns — file .gotmpl: Helmfile render trước với .Values của env (domain, env).
+provider:
+  name: aws
+domainFilters:
+  - {{ .Values.environment.domain }}
+# Mỗi cluster một owner ID → các cluster không ghi đè record của nhau.
+txtOwnerId: {{ required "clusters/<env>/config.yaml phải có clusterName" .Values.environment.clusterName }}
+policy: upsert-only     # không xóa record DNS (an toàn); đổi sang sync có chủ đích
+sources: [service, ingress]
+serviceMonitor:
+  enabled: true

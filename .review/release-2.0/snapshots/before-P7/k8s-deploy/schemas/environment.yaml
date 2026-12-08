@@ -1,0 +1,36 @@
+# Key cho phép trong environments/<env>.yaml của k8s-deploy (lộ ra .Values.environment; key lạ hoặc sai kiểu →
+# helmfile.yaml.gotmpl fail khi parse). Dạng phẳng "<đường dẫn>: <kiểu>" (string | bool | int | map | list).
+# Khác k8s-platform/schemas/environment.yaml (v4): không có domain, awsRegion (chỉ hạ tầng dùng, thuộc k8s-cluster-infra).
+env: string
+provider: string
+kubeContext: string
+clusterName: string
+kubeVersion: string
+appChart: map
+appChart.chart: string
+appChart.version: string
+apiVersions: list
+# admissionPolicies (wave 2, 2026-11-27): VAP (release platform-vap của k8s-cluster-infra) phải đang enforce trên cluster;
+# helmfile-deploy.sh diff/apply dừng (fail closed) nếu thiếu. Mỗi tên VAP phải khai ở đây.
+admissionPolicies: map
+admissionPolicies.kp-boundary-k8s-deploy: list
+admissionPolicies.kp-pod-security: list
+helmDefaults: map
+helmDefaults.wait: bool
+helmDefaults.waitForJobs: bool
+helmDefaults.atomic: bool
+helmDefaults.cleanupOnFail: bool
+helmDefaults.timeout: int
+helmDefaults.createNamespace: bool
+helmDefaults.historyMax: int
+podSecurity: map
+podSecurity.enforce: string
+podSecurity.auditWarn: string
+namespaces: map
+namespaces.defaultDeny: bool
+# true: namespace app có default-deny được mở TCP 8089 từ namespace ingress-nginx tới pod solver HTTP-01 của cert-manager
+# (NetworkPolicy allow-acme-http01-solver). Chỉ bật ở env có ClusterIssuer HTTP-01 (k8s-cluster-infra cluster-issuers). Wave 2.
+namespaces.acmeHttp01Solver: bool
+rbac: map
+rbac.applyGroup: string
+rbac.planGroup: string

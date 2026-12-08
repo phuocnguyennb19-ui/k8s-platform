@@ -1,0 +1,27 @@
+{{- if and .Values.secret.enabled (not (dig "checksumSalt" "" (.Values.platform | default dict))) }}
+WARNING: platform.checksumSalt is not set. The checksum/secret pod annotation is an unsalted sha256 of the
+`secret` values, readable by anyone who can read pods in {{ include "universal-app.namespace" . }}. Set platform.checksumSalt
+from an encrypted per-environment file (setting it rolls the pods that use the chart Secret once).
+{{- end }}
+{{- /* Deprecations of 2.0.0 (D65): in app mode, secret stores and cloud workload identity move to the platform layer. */}}
+{{- if eq (toString (dig "extraObjects" "mode" "app" (.Values.platform | default dict))) "app" }}
+{{- $identityKeys := list "eks.amazonaws.com/role-arn" "iam.gke.io/gcp-service-account" "azure.workload.identity/client-id" }}
+{{- $stores := list }}{{ $identities := list }}
+{{- range $o := include "universal-app.extraObjectsJson" . | fromJsonArray }}
+{{- $api := toString (dig "apiVersion" "" $o) }}
+{{- if and (eq (toString $o.kind) "SecretStore") (hasPrefix "external-secrets.io/" $api) }}{{ $stores = append $stores (dig "metadata" "name" "" $o) }}{{ end }}
+{{- if eq (toString $o.kind) "ServiceAccount" }}
+{{- range $k, $_ := (dig "metadata" "annotations" dict $o) }}{{ if has $k $identityKeys }}{{ $identities = append $identities (printf "%s (%s)" (dig "metadata" "name" "" $o) $k) }}{{ end }}{{ end }}
+{{- end }}
+{{- end }}
+{{- with $stores }}
+DEPRECATED: extraObjects renders SecretStore {{ join ", " . }}. Secret stores move to the platform layer (a ClusterSecretStore
+or SecretStore provisioned by the platform per environment); applications will only declare ExternalSecret. SecretStore
+still renders in 2.x; see docs/upgrade-2.0.md "Deprecations".
+{{- end }}
+{{- with $identities }}
+DEPRECATED: extraObjects renders ServiceAccount {{ join ", " . }} with a cloud workload identity annotation. Workload
+identity moves to the platform layer (identity provisioned and bound by the platform); it still renders in 2.x; see
+docs/upgrade-2.0.md "Deprecations".
+{{- end }}
+{{- end }}

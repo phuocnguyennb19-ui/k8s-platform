@@ -1,0 +1,34 @@
+| Cluster | Release | sync | Ready/Bound/Class/Job | diff sau sync (helm diff + 3-way + drift live) | sync lần 2 (idempotent) | ConfigMap rollout | uninstall → sync lại | trạng thái cuối |
+|---|---|---|---|---|---|---|---|---|
+| kind-130 | vanilla-min | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| kind-130 | vanilla-full | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | vanilla-min | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| kind-130 | sts | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | vanilla-full | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-130 | ds | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-130 | job | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| kind-130 | cronjob | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | sts | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-130 | worker | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-130 | f3-ga | FAIL(rc=1) | — | — | — | — | — | — |
+| kind-latest | ds | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | job | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| kind-latest | cronjob | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | worker | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| kind-latest | f3-ga | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| disposable | vanilla-min | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| disposable | vanilla-full | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable | sts | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable | ds | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable | job | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| disposable | cronjob | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable | worker | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable | f3-ga | FAIL(rc=1) | — | — | — | — | — | — |
+| disposable-k3 | vanilla-min | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| disposable-k3 | vanilla-full | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable-k3 | sts | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable-k3 | ds | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable-k3 | job | PASS | PASS | PASS | PASS | N/A | PASS | PASS |
+| disposable-k3 | cronjob | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable-k3 | worker | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| disposable-k3 | f3-ga | FAIL(rc=1) | — | — | — | — | — | — |

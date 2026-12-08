@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ok, namespace: orders}
+spec:
+  selector: {matchLabels: {app: ok}}
+  template:
+    metadata: {labels: {app: ok}}
+    spec:
+      securityContext: {runAsNonRoot: true}
+      containers:
+        - name: app
+          image: ghcr.io/example/api:1.2.0
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          # require-resources-and-probes (2026-11-30, F-21): a compliant Deployment declares resources and readiness.
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}
+          readinessProbe: {httpGet: {path: /ready, port: 8080}}

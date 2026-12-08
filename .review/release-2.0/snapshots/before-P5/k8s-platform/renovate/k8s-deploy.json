@@ -1,0 +1,233 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Preset for CHANGEME-gitlab-group/k8s-platform (chart version per cluster: clusters/<env>/config.yaml; infra: clusters/<env>/infra/) and CHANGEME-gitlab-group/k8s-deploy (include ref in .gitlab-ci.yml; app images in deploy/<env>/<app>/values.yaml). Apply it from the self-hosted Renovate global config to both repositories, e.g. repositories: [{repository: CHANGEME-gitlab-group/k8s-deploy, extends: ['local>CHANGEME-gitlab-group/k8s-platform//renovate/k8s-deploy']}]. Only the regex managers below are enabled, so nothing is updated implicitly.",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard"
+  ],
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "labels": [
+    "renovate"
+  ],
+  "prConcurrentLimit": 10,
+  "customManagers": [
+    {
+      "description": "universal-app chart version pinned per environment (block or flow style)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)clusters/(dev|staging|prod)/config\\.yaml$/"
+      ],
+      "matchStrings": [
+        "appChart:[ \\t]*\\n(?:[ \\t]+[^\\n]*\\n)*?[ \\t]+version:[ \\t]*[\"']?(?<currentValue>[0-9][^\\s\"'#]*)",
+        "appChart:[ \\t]*\\{[^}\\n]*version:[ \\t]*[\"']?(?<currentValue>[0-9][^\\s\"',}#]*)"
+      ],
+      "depNameTemplate": "universal-app",
+      "packageNameTemplate": "CHANGEME-aws-account-id.dkr.ecr.ap-southeast-1.amazonaws.com/helm-charts/universal-app",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "Infra charts pulled from OCI registries",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)clusters/[^/]+/infra/[^/]+/release\\.yaml$/"
+      ],
+      "matchStrings": [
+        "chart:[ \\t]*oci://(?<depName>[^\\s]+)[ \\t]*\\n(?:[^\\n]*\\n)*?chartVersion:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Infra chart ingress-nginx (HTTP repo, same URL as clusters/<env>/infra/_shared/repositories.yaml)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)clusters/[^/]+/infra/ingress-nginx/release\\.yaml$/"
+      ],
+      "matchStrings": [
+        "chart:[ \\t]*ingress-nginx/(?<depName>[^\\s]+)[ \\t]*\\n(?:[^\\n]*\\n)*?chartVersion:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
+      ],
+      "datasourceTemplate": "helm",
+      "registryUrlTemplate": "https://kubernetes.github.io/ingress-nginx"
+    },
+    {
+      "description": "Infra chart external-dns (HTTP repo, same URL as clusters/<env>/infra/_shared/repositories.yaml)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)clusters/[^/]+/infra/external-dns/release\\.yaml$/"
+      ],
+      "matchStrings": [
+        "chart:[ \\t]*external-dns/(?<depName>[^\\s]+)[ \\t]*\\n(?:[^\\n]*\\n)*?chartVersion:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
+      ],
+      "datasourceTemplate": "helm",
+      "registryUrlTemplate": "https://kubernetes-sigs.github.io/external-dns"
+    },
+    {
+      "description": "Application images in k8s-deploy: image.{registry?,repository,tag}. No registry -> the file's own global.imageRegistry (default below)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)deploy/(dev|staging|prod)/[^/]+/values\\.yaml$/"
+      ],
+      "matchStrings": [
+        "image:[ \\t]*\\n(?:[ \\t]+registry:[ \\t]*[\"']?(?<registry>[^\\s\"'#]+)[^\\n]*\\n)?[ \\t]+repository:[ \\t]*[\"']?(?<repository>[^\\s\"'#]+)[^\\n]*\\n[ \\t]+tag:[ \\t]*[\"']?(?<currentValue>[^\\s\"'#]+)"
+      ],
+      "depNameTemplate": "{{#if registry}}{{{registry}}}{{else}}CHANGEME-aws-account-id.dkr.ecr.ap-southeast-1.amazonaws.com{{/if}}/{{{repository}}}",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "CI image pinned as name:tag@digest in .gitlab-ci.yml variables",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)\\.gitlab-ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "_IMAGE:[ \\t]*\"(?<depName>[^:@\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "k8s-platform tag pinned by the include ref of k8s-deploy/.gitlab-ci.yml",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.gitlab-ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "project:[ \\t]*(?<depName>[^\\s]+/k8s-platform)[ \\t]*\\n[ \\t]+ref:[ \\t]*(?<currentValue>v[0-9][^\\s#]*)"
+      ],
+      "datasourceTemplate": "gitlab-tags",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "universal-app: one MR per environment file so each env is promoted separately",
+      "matchDepNames": [
+        "universal-app"
+      ],
+      "groupName": null,
+      "labels": [
+        "renovate",
+        "chart:universal-app"
+      ]
+    },
+    {
+      "description": "dev: minor/patch auto-merge once the MR pipeline (lint + diff dev) is green",
+      "matchDepNames": [
+        "universal-app"
+      ],
+      "matchFileNames": [
+        "clusters/dev/config.yaml"
+      ],
+      "additionalBranchPrefix": "dev-",
+      "commitMessageSuffix": "[dev]",
+      "addLabels": [
+        "env:dev"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": "dev: major needs review",
+      "matchDepNames": [
+        "universal-app"
+      ],
+      "matchFileNames": [
+        "clusters/dev/config.yaml"
+      ],
+      "additionalBranchPrefix": "dev-",
+      "commitMessageSuffix": "[dev]",
+      "addLabels": [
+        "env:dev"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "staging: MR is only opened after approval on the Dependency Dashboard (promote after dev is verified); never auto-merged",
+      "matchDepNames": [
+        "universal-app"
+      ],
+      "matchFileNames": [
+        "clusters/staging/config.yaml"
+      ],
+      "additionalBranchPrefix": "staging-",
+      "commitMessageSuffix": "[staging]",
+      "addLabels": [
+        "env:staging"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "prod: same as staging",
+      "matchDepNames": [
+        "universal-app"
+      ],
+      "matchFileNames": [
+        "clusters/prod/config.yaml"
+      ],
+      "additionalBranchPrefix": "prod-",
+      "commitMessageSuffix": "[prod]",
+      "addLabels": [
+        "env:prod"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Infra charts (one copy per cluster): review required, majors on the dashboard first",
+      "matchFileNames": [
+        "clusters/*/infra/**"
+      ],
+      "addLabels": [
+        "infra"
+      ],
+      "automerge": false
+    },
+    {
+      "matchFileNames": [
+        "clusters/*/infra/**"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "prod cluster infra: every update waits for approval on the Dependency Dashboard (promote after dev/staging)",
+      "matchFileNames": [
+        "clusters/prod/infra/**"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Application images (k8s-deploy): review required, one MR per env file",
+      "matchFileNames": [
+        "deploy/**"
+      ],
+      "addLabels": [
+        "image"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "CI tooling image: tag + digest, reviewed",
+      "matchFileNames": [
+        ".gitlab-ci.yml"
+      ],
+      "addLabels": [
+        "ci"
+      ],
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+# K3 TEST COPY (cluster kp-p31-disposable only; the repo file k8s-platform/policy/kyverno/disallow-node-pinning.yaml is
+# NOT changed). Admission sees the object AFTER API defaulting, which sets spec.schedulerName: default-scheduler on every
+# pod template and Pod, so the original rule denies every workload in an app namespace (evidence/k3/scope-check-split.log).
+# Changes: (1) default-scheduler is allowed; (2) Pods are checked on CREATE only (evidence/k3/job-finalizer-denied.log). Proposed fix for the repo: FU-REPORT.md.
+# Chart 2.0.0 followup (D64/D65): pod của repo consumer không tự chọn node hay scheduler. nodeName bỏ qua scheduler,
+# nodeSelector, affinity và taint NoSchedule; schedulerName giao pod cho scheduler khác. Universal-app không còn đường
+# nào đặt hai field này (extraPodSpec allowlist), policy này chặn mọi nguồn khác trong manifest đã render (chart khác,
+# extraObjects của chart khác). Kiểm pod spec của Pod và mọi controller (template / jobTemplate), như disallow-privileged-pods.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-node-pinning
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]          # fix 2: a scheduled Pod always has nodeName; Pod UPDATE (Job finalizer removal) was denied
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  validationActions: [Deny]
+  variables:
+    - name: spec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        (object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec)
+  validations:
+    - expression: "!has(variables.spec.nodeName) && (!has(variables.spec.schedulerName) || variables.spec.schedulerName == 'default-scheduler')"
+      messageExpression: "object.kind + '/' + object.metadata.name + ': nodeName/schedulerName không được đặt (bỏ qua scheduler, nodeSelector, taint)'"

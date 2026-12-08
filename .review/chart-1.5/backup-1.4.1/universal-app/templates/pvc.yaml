@@ -1,0 +1,28 @@
+{{- $p := .Values.persistence }}
+{{- if and $p.enabled (not $p.existingClaim) }}
+{{- $ann := deepCopy ($p.annotations | default dict) }}
+{{- if $p.keep }}{{ $_ := set $ann "helm.sh/resource-policy" "keep" }}{{ end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" (include "universal-app.fullname" .) "component" "main" "labels" $p.labels "annotations" $ann) | nindent 2 }}
+spec:
+  accessModes:
+    {{- toYaml ($p.accessModes | default (list "ReadWriteOnce")) | nindent 4 }}
+  {{- /* null: cluster default StorageClass; "": disable dynamic provisioning. */}}
+  {{- if not (kindIs "invalid" $p.storageClassName) }}
+  storageClassName: {{ $p.storageClassName | quote }}
+  {{- end }}
+  {{- with $p.volumeMode }}
+  volumeMode: {{ . }}
+  {{- end }}
+  {{- range $key := list "dataSource" "dataSourceRef" "selector" }}
+  {{- with get $p $key }}
+  {{ $key }}:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size | default "1Gi" | quote }}
+{{- end }}

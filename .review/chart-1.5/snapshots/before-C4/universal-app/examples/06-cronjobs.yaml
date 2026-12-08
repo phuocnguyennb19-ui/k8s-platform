@@ -1,0 +1,22 @@
+# 6. Multiple CronJobs sharing the application image and config.
+image:
+  repository: ghcr.io/example/orders
+  tag: "3.0.0"
+deployment:
+  enabled: false
+cronJobs:
+  cleanup:
+    schedule: "0 3 * * *"
+    timeZone: Etc/UTC
+    command: ["./orders", "cleanup"]
+    backoffLimit: 1
+    ttlSecondsAfterFinished: 86400
+  report:
+    schedule: "*/30 * * * *"
+    concurrencyPolicy: Replace
+    command: ["./orders", "report"]
+    activeDeadlineSeconds: 900
+  archive:
+    enabled: false      # declared, switched off for now
+    schedule: "0 0 1 * *"
+    command: ["./orders", "archive"]

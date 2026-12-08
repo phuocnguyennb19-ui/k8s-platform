@@ -1,0 +1,6 @@
+lint             PASS
+validate         FAIL (401 PASS, 0 FAIL)
+deterministic    PASS (2 renders byte-identical, 129 files)
+kubeconform      PASS (125 PASS, 0 FAIL, files with skips: 0)
+vs baseline      identity/selector/fileset errors 0; files differing: 0
+vs 1.4.1         identity/selector errors 4 (files only in one side are expected: prod renders, newer examples)

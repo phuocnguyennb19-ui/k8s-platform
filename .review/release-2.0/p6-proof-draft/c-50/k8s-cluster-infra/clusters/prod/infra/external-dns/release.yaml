@@ -1,0 +1,10 @@
+# external-dns (policy upsert-only).
+# Version pin cứng; kiểm tra tồn tại ngày 2026-11-11. Tương thích K8s 1.30: tự kiểm support matrix trước khi apply.
+chart: external-dns/external-dns
+chartVersion: 1.23.0
+namespace: external-dns
+needs:
+  - monitoring/kube-prometheus-stack
+# Values cấu hình backend Route53 (provider.name: aws) → chỉ render cho env có provider aws.
+# Provider khác: thêm provider vào danh sách + values tương ứng (và credential DNS thật) trước khi bật.
+providers: [aws]

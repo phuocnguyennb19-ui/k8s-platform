@@ -1,0 +1,393 @@
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  annotations:
+    platform.kp/content-fences: ClusterIssuer/letsencrypt
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-cluster-infra
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: '''kp:k8s-cluster-infra:apply'' in request.userInfo.groups'
+    name: is-k8s-cluster-infra-deployer
+  matchConstraints:
+    excludeResourceRules:
+    - apiGroups:
+      - authorization.k8s.io
+      - authentication.k8s.io
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      resources:
+      - '*'
+    resourceRules:
+    - apiGroups:
+      - '*'
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      - UPDATE
+      - DELETE
+      resources:
+      - '*'
+      scope: '*'
+  validations:
+  - expression: '(request.kind.group == '''' && request.kind.kind == ''Namespace'')
+      ? variables.ownNamespaceObject : (variables.ns == '''' ? variables.allowedCluster
+      : (variables.owned || variables.releaseState || variables.allowedKubeSystem))'
+    messageExpression: '''k8s-cluster-infra may only write infra namespaces, its releaseHome,
+      and the reviewed cluster/kube-system objects in rbac/<env>.yaml (request: ''
+      + variables.ref + '' ns='' + variables.ns + '')'''
+  - expression: '!(request.kind.group == ''cert-manager.io'' && request.kind.kind
+      == ''ClusterIssuer'') || request.operation == ''DELETE'' || (request.name in
+      variables.issuers && has(object.spec) && object.spec == variables.issuers[request.name])'
+    messageExpression: '''k8s-cluster-infra may only write ClusterIssuer '' + request.name
+      + '' with exactly the spec reviewed in rbac/<env>.yaml clusterInfra.clusterIssuers
+      (ACME server, email, account key Secret and solvers are fixed)'''
+  - expression: '!(request.kind.group == '''' && request.kind.kind == ''Namespace'')
+      || request.operation == ''DELETE'' || variables.nsPsaOk'
+    messageExpression: '''k8s-cluster-infra may only write namespaces declared in
+      namespaces/<env>.yaml, labelled pod-security enforce=<declared level>, audit=restricted,
+      warn=restricted, version unset or latest (request: Namespace/'' + request.name
+      + '')'''
+  - expression: '!(request.kind.kind in [''ClusterRole'', ''Role'']) || request.operation
+      == ''DELETE'' || !has(object.rules) || object.rules.all(r, !(has(r.verbs) &&
+      (r.verbs.exists(v, v in [''*'', ''escalate'', ''bind'', ''impersonate''])))
+      && !(has(r.resources) && r.resources.exists(x, x == ''*'')) && !(has(r.apiGroups)
+      && r.apiGroups.exists(g, g == ''*'')))'
+    message: k8s-cluster-infra may not write roles with '*' or escalate/bind/impersonate
+  - expression: '!(request.kind.kind in [''ClusterRole'', ''Role'']) || request.operation
+      == ''DELETE'' || !has(object.rules) || object.rules.all(r, !has(r.resources)
+      || (!r.resources.exists(x, x in [''nodes/proxy'', ''pods/exec'', ''pods/attach'',
+      ''pods/portforward'', ''pods/ephemeralcontainers'', ''certificatesigningrequests/approval''])
+      && !(r.resources.exists(x, x == ''signers'') && (!has(r.resourceNames) || r.resourceNames.exists(n,
+      n.startsWith(''kubernetes.io/'')))) && !(r.resources.exists(x, x == ''serviceaccounts/token'')
+      && !(request.kind.kind == ''ClusterRole'' && request.name in [''external-secrets-controller'']))))'
+    message: k8s-cluster-infra may not grant exec/attach/portforward, nodes/proxy,
+      CSR approval, kubernetes.io/* signers, or serviceaccounts/token (outside clusterInfra.tokenRequestRoles)
+  - expression: '!(request.kind.kind in [''ClusterRoleBinding'', ''RoleBinding''])
+      || request.operation == ''DELETE'' || variables.ns == ''kube-system'' || !has(object.subjects)
+      || object.subjects.all(s, (s.kind == ''ServiceAccount'' && (has(s.namespace)
+      ? s.namespace : variables.ns) in ["cert-manager","external-dns","external-secrets","ingress-nginx","monitoring"])
+      || (request.kind.kind == ''RoleBinding'' && variables.owned && s.kind == ''Group''
+      && object.roleRef.kind == ''ClusterRole'' && ((s.name == ''kp:k8s-cluster-infra:apply''
+      && object.roleRef.name == ''kp-infra-writer'') || (s.name == ''kp:k8s-cluster-infra:plan''
+      && object.roleRef.name == ''kp-app-reader''))))'
+    message: 'k8s-cluster-infra bindings may only name ServiceAccounts of infra namespaces
+      (Group subjects: namespaces-infra deployer RoleBindings in infra namespaces
+      only)'
+  - expression: '!(request.kind.kind == ''RoleBinding'' && variables.ns == ''kube-system'')
+      || request.operation == ''DELETE'' || (request.name in variables.ksBindings
+      && object.roleRef.kind == ''Role'' && object.roleRef.name == request.name &&
+      has(object.subjects) && size(object.subjects) > 0 && object.subjects.all(s,
+      s.kind == ''ServiceAccount'' && has(s.namespace) && (s.namespace + ''/'' + s.name)
+      in variables.ksBindings[request.name]))'
+    messageExpression: '''k8s-cluster-infra RoleBindings in kube-system must match
+      clusterInfra.kubeSystemBindingSubjects: same-name Role, listed ServiceAccounts
+      only (request: RoleBinding/'' + request.name + '')'''
+  - expression: '!(request.kind.kind == ''Role'' && variables.ns == ''kube-system'')
+      || request.operation == ''DELETE'' || !has(object.rules) || object.rules.all(r,
+      has(r.apiGroups) && r.apiGroups.all(g, g == ''coordination.k8s.io'') && has(r.resources)
+      && r.resources.all(x, x == ''leases''))'
+    message: k8s-cluster-infra Roles in kube-system may only grant coordination.k8s.io
+      leases
+  - expression: '!variables.isWorkload || request.operation == ''DELETE'' || variables.privilegedNs
+      || variables.podSpec == null || (!(has(variables.podSpec.hostNetwork) && variables.podSpec.hostNetwork)
+      && !(has(variables.podSpec.hostPID) && variables.podSpec.hostPID) && !(has(variables.podSpec.hostIPC)
+      && variables.podSpec.hostIPC) && (!has(variables.podSpec.volumes) || variables.podSpec.volumes.all(v,
+      !has(v.hostPath))))'
+    messageExpression: '''k8s-cluster-infra workloads may not use hostNetwork/hostPID/hostIPC/hostPath
+      outside privileged infra namespaces (request: '' + variables.ref + '' ns=''
+      + variables.ns + '')'''
+  - expression: '!variables.isWorkload || request.operation == ''DELETE'' || variables.privilegedNs
+      || variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.privileged)
+      && c.securityContext.privileged) && (!has(c.ports) || c.ports.all(p, !has(p.hostPort)
+      || p.hostPort == 0)) && (!(has(c.securityContext) && has(c.securityContext.capabilities)
+      && has(c.securityContext.capabilities.add)) || c.securityContext.capabilities.add.all(x,
+      x == ''NET_BIND_SERVICE'')))'
+    messageExpression: '''k8s-cluster-infra workloads may not run privileged containers,
+      hostPort, or add capabilities other than NET_BIND_SERVICE outside privileged
+      infra namespaces (request: '' + variables.ref + '' ns='' + variables.ns + '')'''
+  variables:
+  - expression: 'has(request.namespace) ? request.namespace : '''''
+    name: ns
+  - expression: namespaceObject != null && has(namespaceObject.metadata.labels) &&
+      namespaceObject.metadata.labels.exists(k, k == 'app.kubernetes.io/part-of' &&
+      namespaceObject.metadata.labels[k] == 'k8s-cluster-infra')
+    name: owned
+  - expression: variables.ns == 'helmfile-infra' && request.kind.kind == 'Secret'
+      && request.name.startsWith('sh.helm.release.v1.namespaces-infra.')
+    name: releaseState
+  - expression: (object == null || (has(object.metadata.labels) && object.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && object.metadata.labels[k] == 'k8s-cluster-infra')))
+      && (oldObject == null || (has(oldObject.metadata.labels) && oldObject.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && oldObject.metadata.labels[k] == 'k8s-cluster-infra')))
+    name: ownNamespaceObject
+  - expression: request.kind.kind + '/' + request.name
+    name: ref
+  - expression: variables.ref in ["ClusterIssuer/letsencrypt","ClusterRole/cert-manager-cainjector","ClusterRole/cert-manager-cluster-view","ClusterRole/cert-manager-controller-approve:cert-manager-io","ClusterRole/cert-manager-controller-certificates","ClusterRole/cert-manager-controller-certificatesigningrequests","ClusterRole/cert-manager-controller-challenges","ClusterRole/cert-manager-controller-clusterissuers","ClusterRole/cert-manager-controller-ingress-shim","ClusterRole/cert-manager-controller-issuers","ClusterRole/cert-manager-controller-orders","ClusterRole/cert-manager-edit","ClusterRole/cert-manager-view","ClusterRole/cert-manager-webhook:subjectaccessreviews","ClusterRole/external-dns","ClusterRole/external-secrets-cert-controller","ClusterRole/external-secrets-controller","ClusterRole/external-secrets-edit","ClusterRole/external-secrets-servicebindings","ClusterRole/external-secrets-view","ClusterRole/ingress-nginx","ClusterRole/ingress-nginx-admission","ClusterRole/kube-prometheus-stack-admission","ClusterRole/kube-prometheus-stack-grafana-clusterrole","ClusterRole/kube-prometheus-stack-kube-state-metrics","ClusterRole/kube-prometheus-stack-operator","ClusterRole/kube-prometheus-stack-prometheus","ClusterRoleBinding/cert-manager-cainjector","ClusterRoleBinding/cert-manager-controller-approve:cert-manager-io","ClusterRoleBinding/cert-manager-controller-certificates","ClusterRoleBinding/cert-manager-controller-certificatesigningrequests","ClusterRoleBinding/cert-manager-controller-challenges","ClusterRoleBinding/cert-manager-controller-clusterissuers","ClusterRoleBinding/cert-manager-controller-ingress-shim","ClusterRoleBinding/cert-manager-controller-issuers","ClusterRoleBinding/cert-manager-controller-orders","ClusterRoleBinding/cert-manager-webhook:subjectaccessreviews","ClusterRoleBinding/external-dns-viewer","ClusterRoleBinding/external-secrets-cert-controller","ClusterRoleBinding/external-secrets-controller","ClusterRoleBinding/ingress-nginx","ClusterRoleBinding/ingress-nginx-admission","ClusterRoleBinding/kube-prometheus-stack-admission","ClusterRoleBinding/kube-prometheus-stack-grafana-clusterrolebinding","ClusterRoleBinding/kube-prometheus-stack-kube-state-metrics","ClusterRoleBinding/kube-prometheus-stack-operator","ClusterRoleBinding/kube-prometheus-stack-prometheus","CustomResourceDefinition/acraccesstokens.generators.external-secrets.io","CustomResourceDefinition/alertmanagerconfigs.monitoring.coreos.com","CustomResourceDefinition/alertmanagers.monitoring.coreos.com","CustomResourceDefinition/beyondtrustworkloadcredentialsdynamicsecrets.generators.external-secrets.io","CustomResourceDefinition/certificaterequests.cert-manager.io","CustomResourceDefinition/certificates.cert-manager.io","CustomResourceDefinition/challenges.acme.cert-manager.io","CustomResourceDefinition/cloudsmithaccesstokens.generators.external-secrets.io","CustomResourceDefinition/clusterexternalsecrets.external-secrets.io","CustomResourceDefinition/clustergenerators.generators.external-secrets.io","CustomResourceDefinition/clusterissuers.cert-manager.io","CustomResourceDefinition/clusterpushsecrets.external-secrets.io","CustomResourceDefinition/clustersecretstores.external-secrets.io","CustomResourceDefinition/ecrauthorizationtokens.generators.external-secrets.io","CustomResourceDefinition/externalsecrets.external-secrets.io","CustomResourceDefinition/fakes.generators.external-secrets.io","CustomResourceDefinition/gcraccesstokens.generators.external-secrets.io","CustomResourceDefinition/generatorstates.generators.external-secrets.io","CustomResourceDefinition/githubaccesstokens.generators.external-secrets.io","CustomResourceDefinition/gitlabdeploytokens.generators.external-secrets.io","CustomResourceDefinition/grafanas.generators.external-secrets.io","CustomResourceDefinition/issuers.cert-manager.io","CustomResourceDefinition/mfas.generators.external-secrets.io","CustomResourceDefinition/orders.acme.cert-manager.io","CustomResourceDefinition/passwords.generators.external-secrets.io","CustomResourceDefinition/podmonitors.monitoring.coreos.com","CustomResourceDefinition/probes.monitoring.coreos.com","CustomResourceDefinition/prometheusagents.monitoring.coreos.com","CustomResourceDefinition/prometheuses.monitoring.coreos.com","CustomResourceDefinition/prometheusrules.monitoring.coreos.com","CustomResourceDefinition/pushsecrets.external-secrets.io","CustomResourceDefinition/quayaccesstokens.generators.external-secrets.io","CustomResourceDefinition/scrapeconfigs.monitoring.coreos.com","CustomResourceDefinition/secretstores.external-secrets.io","CustomResourceDefinition/servicemonitors.monitoring.coreos.com","CustomResourceDefinition/sshkeys.generators.external-secrets.io","CustomResourceDefinition/stssessiontokens.generators.external-secrets.io","CustomResourceDefinition/thanosrulers.monitoring.coreos.com","CustomResourceDefinition/uuids.generators.external-secrets.io","CustomResourceDefinition/vaultdynamicsecrets.generators.external-secrets.io","CustomResourceDefinition/webhooks.generators.external-secrets.io","IngressClass/nginx","MutatingWebhookConfiguration/cert-manager-webhook","MutatingWebhookConfiguration/kube-prometheus-stack-admission","ValidatingWebhookConfiguration/cert-manager-webhook","ValidatingWebhookConfiguration/externalsecret-validate","ValidatingWebhookConfiguration/ingress-nginx-admission","ValidatingWebhookConfiguration/kube-prometheus-stack-admission","ValidatingWebhookConfiguration/secretstore-validate"]
+    name: allowedCluster
+  - expression: variables.ns == 'kube-system' && variables.ref in ["Role/cert-manager-cainjector:leaderelection","Role/cert-manager:leaderelection","RoleBinding/cert-manager-cainjector:leaderelection","RoleBinding/cert-manager:leaderelection","Service/kube-prometheus-stack-coredns","Service/kube-prometheus-stack-kube-controller-manager","Service/kube-prometheus-stack-kube-etcd","Service/kube-prometheus-stack-kube-proxy","Service/kube-prometheus-stack-kube-scheduler"]
+    name: allowedKubeSystem
+  - expression: '{"cert-manager":"baseline","external-dns":"baseline","external-secrets":"baseline","ingress-nginx":"baseline","monitoring":"privileged"}'
+    name: nsLevels
+  - expression: '{"cert-manager-cainjector:leaderelection":["cert-manager/cert-manager-cainjector"],"cert-manager:leaderelection":["cert-manager/cert-manager"]}'
+    name: ksBindings
+  - expression: '{"letsencrypt": dyn({"acme": dyn({"email": dyn("CHANGEME-acme-email@CHANGEME-base-domain"),
+      "privateKeySecretRef": dyn({"name": dyn("letsencrypt-account-key")}), "server":
+      dyn("https://acme-v02.api.letsencrypt.org/directory"), "solvers": dyn([dyn({"http01":
+      dyn({"ingress": dyn({"ingressClassName": dyn("nginx")})})})])})})}'
+    name: issuers
+  - expression: object != null && request.name in variables.nsLevels && has(object.metadata.labels)
+      && 'pod-security.kubernetes.io/enforce' in object.metadata.labels && object.metadata.labels['pod-security.kubernetes.io/enforce']
+      == variables.nsLevels[request.name] && 'pod-security.kubernetes.io/audit' in
+      object.metadata.labels && object.metadata.labels['pod-security.kubernetes.io/audit']
+      == 'restricted' && 'pod-security.kubernetes.io/warn' in object.metadata.labels
+      && object.metadata.labels['pod-security.kubernetes.io/warn'] == 'restricted'
+      && ['enforce-version', 'audit-version', 'warn-version'].all(v, !(('pod-security.kubernetes.io/'
+      + v) in object.metadata.labels) || object.metadata.labels['pod-security.kubernetes.io/'
+      + v] == 'latest')
+    name: nsPsaOk
+  - expression: variables.ns in variables.nsLevels && variables.nsLevels[variables.ns]
+      == 'privileged'
+    name: privilegedNs
+  - expression: (request.kind.group == '' && request.kind.kind in ['Pod', 'ReplicationController'])
+      || (request.kind.group == 'apps' && request.kind.kind in ['Deployment', 'StatefulSet',
+      'DaemonSet', 'ReplicaSet']) || (request.kind.group == 'batch' && request.kind.kind
+      in ['Job', 'CronJob'])
+    name: isWorkload
+  - expression: '(!variables.isWorkload || object == null) ? null : (request.kind.kind
+      == ''Pod'' ? object.spec : (request.kind.kind == ''CronJob'' ? object.spec.jobTemplate.spec.template.spec
+      : (has(object.spec.template) ? object.spec.template.spec : null)))'
+    name: podSpec
+  - expression: 'variables.podSpec == null ? [] : variables.podSpec.containers + (has(variables.podSpec.initContainers)
+      ? variables.podSpec.initContainers : []) + (has(variables.podSpec.ephemeralContainers)
+      ? variables.podSpec.ephemeralContainers : [])'
+    name: containers
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-deploy
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: '''kp:k8s-deploy:apply'' in request.userInfo.groups'
+    name: is-k8s-deploy-deployer
+  matchConstraints:
+    excludeResourceRules:
+    - apiGroups:
+      - authorization.k8s.io
+      - authentication.k8s.io
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      resources:
+      - '*'
+    resourceRules:
+    - apiGroups:
+      - '*'
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      - UPDATE
+      - DELETE
+      resources:
+      - '*'
+      scope: '*'
+  validations:
+  - expression: '(request.kind.group == '''' && request.kind.kind == ''Namespace'')
+      ? variables.ownNamespaceObject : (variables.ns != '''' && (variables.owned ||
+      variables.releaseState))'
+    messageExpression: '''k8s-deploy may only write in namespaces labelled app.kubernetes.io/part-of=k8s-deploy,
+      plus its release state in helmfile-apps (request: '' + request.kind.kind + ''
+      '' + variables.ns + ''/'' + request.name + '')'''
+  variables:
+  - expression: 'has(request.namespace) ? request.namespace : '''''
+    name: ns
+  - expression: namespaceObject != null && has(namespaceObject.metadata.labels) &&
+      namespaceObject.metadata.labels.exists(k, k == 'app.kubernetes.io/part-of' &&
+      namespaceObject.metadata.labels[k] == 'k8s-deploy')
+    name: owned
+  - expression: variables.ns == 'helmfile-apps' && request.kind.kind == 'Secret' &&
+      request.name.startsWith('sh.helm.release.v1.namespaces-apps.')
+    name: releaseState
+  - expression: (object == null || (has(object.metadata.labels) && object.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && object.metadata.labels[k] == 'k8s-deploy')))
+      && (oldObject == null || (has(oldObject.metadata.labels) && oldObject.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && oldObject.metadata.labels[k] == 'k8s-deploy')))
+    name: ownNamespaceObject
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-platform-service
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: '''kp:k8s-platform-service:apply'' in request.userInfo.groups'
+    name: is-k8s-platform-service-deployer
+  matchConstraints:
+    excludeResourceRules:
+    - apiGroups:
+      - authorization.k8s.io
+      - authentication.k8s.io
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      resources:
+      - '*'
+    resourceRules:
+    - apiGroups:
+      - '*'
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      - UPDATE
+      - DELETE
+      resources:
+      - '*'
+      scope: '*'
+  validations:
+  - expression: '(request.kind.group == '''' && request.kind.kind == ''Namespace'')
+      ? variables.ownNamespaceObject : (variables.ns != '''' && (variables.owned ||
+      variables.releaseState))'
+    messageExpression: '''k8s-platform-service may only write in namespaces labelled
+      app.kubernetes.io/part-of=k8s-platform-service, plus its release state in helmfile-platform-services
+      (request: '' + request.kind.kind + '' '' + variables.ns + ''/'' + request.name
+      + '')'''
+  variables:
+  - expression: 'has(request.namespace) ? request.namespace : '''''
+    name: ns
+  - expression: namespaceObject != null && has(namespaceObject.metadata.labels) &&
+      namespaceObject.metadata.labels.exists(k, k == 'app.kubernetes.io/part-of' &&
+      namespaceObject.metadata.labels[k] == 'k8s-platform-service')
+    name: owned
+  - expression: variables.ns == 'helmfile-platform-services' && request.kind.kind
+      == 'Secret' && request.name.startsWith('sh.helm.release.v1.namespaces-services.')
+    name: releaseState
+  - expression: (object == null || (has(object.metadata.labels) && object.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && object.metadata.labels[k] == 'k8s-platform-service')))
+      && (oldObject == null || (has(oldObject.metadata.labels) && oldObject.metadata.labels.exists(k,
+      k == 'app.kubernetes.io/part-of' && oldObject.metadata.labels[k] == 'k8s-platform-service')))
+    name: ownNamespaceObject
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-pod-security
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+      - key: app.kubernetes.io/part-of
+        operator: In
+        values:
+        - k8s-deploy
+        - k8s-platform-service
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - pods
+  validations:
+  - expression: '!(has(object.spec.hostNetwork) && object.spec.hostNetwork) && !(has(object.spec.hostPID)
+      && object.spec.hostPID) && !(has(object.spec.hostIPC) && object.spec.hostIPC)'
+    message: hostNetwork/hostPID/hostIPC are not allowed in application namespaces
+  - expression: '!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))'
+    message: hostPath volumes are not allowed in application namespaces
+  - expression: variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.privileged)
+      && c.securityContext.privileged))
+    message: privileged containers are not allowed in application namespaces
+  - expression: variables.containers.all(c, !has(c.ports) || c.ports.all(p, !has(p.hostPort)
+      || p.hostPort == 0))
+    message: hostPort is not allowed in application namespaces
+  - expression: variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.capabilities)
+      && has(c.securityContext.capabilities.add)) || c.securityContext.capabilities.add.all(x,
+      x == 'NET_BIND_SERVICE'))
+    message: only NET_BIND_SERVICE may be added to capabilities in application namespaces
+  variables:
+  - expression: 'object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers
+      : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers
+      : [])'
+    name: containers
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-cluster-infra
+spec:
+  policyName: kp-boundary-k8s-cluster-infra
+  validationActions:
+  - Deny
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-deploy
+spec:
+  policyName: kp-boundary-k8s-deploy
+  validationActions:
+  - Deny
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-boundary-k8s-platform-service
+spec:
+  policyName: kp-boundary-k8s-platform-service
+  validationActions:
+  - Deny
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: platform-vap
+    app.kubernetes.io/part-of: platform-bootstrap
+  name: kp-pod-security
+spec:
+  policyName: kp-pod-security
+  validationActions:
+  - Deny

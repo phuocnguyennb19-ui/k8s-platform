@@ -1,0 +1,16 @@
+# Test-only service for scripts/e2e.sh (never deployed outside the temporary cluster).
+# Converted 2026-11-17 from tests/fixtures/e2e/services/debug-tools/ (values.yaml + dev.yaml + release.yaml).
+# debug-tools — pod netshoot để debug mạng/DNS trong cluster dev. Chỉ có thư mục ở deploy/dev/ nên chỉ deploy ở dev.
+image:
+  registry: docker.io # không dùng ECR mặc định (global.imageRegistry)
+  repository: nicolaka/netshoot
+  tag: v0.14
+deployment:
+  command: ["sleep", "infinity"]
+  ports: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

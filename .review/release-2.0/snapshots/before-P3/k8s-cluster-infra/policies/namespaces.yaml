@@ -1,0 +1,11 @@
+# Ranh giới namespace của k8s-cluster-infra (helmfile.yaml.gotmpl đọc file này; fail khi parse nếu vi phạm).
+#   system      namespace hệ thống: không repo nào được khai báo là namespace của mình.
+#   releaseHome namespace chứa Helm release namespaces-infra (Secret lưu release). Chỉ dùng làm nơi lưu release,
+#               không deploy workload vào đây.
+# Namespace hạ tầng repo này sở hữu: namespaces/<env>.yaml (infraNamespaces).
+system:
+  - default
+  - kube-node-lease
+  - kube-public
+  - kube-system
+releaseHome: helmfile-infra

@@ -1,0 +1,42 @@
+# AUDIT F-05 (thay step_policy bash của verify.sh cho layout 4 repo): pod của repo consumer không dùng host namespace,
+# hostPath, privileged hay allowPrivilegeEscalation. Kiểm pod spec của Pod và mọi controller (template / jobTemplate).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged-pods
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  validationActions: [Deny]
+  variables:
+    - name: spec
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        (object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec)
+    - name: containers
+      expression: variables.spec.containers + variables.spec.?initContainers.orValue([])
+  validations:
+    - expression: >-
+        !variables.spec.?hostNetwork.orValue(false) && !variables.spec.?hostPID.orValue(false) &&
+        !variables.spec.?hostIPC.orValue(false)
+      messageExpression: "object.kind + '/' + object.metadata.name + ': hostNetwork/hostPID/hostIPC không được bật'"
+    - expression: "variables.spec.?volumes.orValue([]).all(v, !has(v.hostPath))"
+      messageExpression: "object.kind + '/' + object.metadata.name + ': volume hostPath không được dùng'"
+    - expression: >-
+        variables.containers.all(c, !c.?securityContext.?privileged.orValue(false) &&
+        !c.?securityContext.?allowPrivilegeEscalation.orValue(false))
+      messageExpression: "object.kind + '/' + object.metadata.name + ': container privileged hoặc allowPrivilegeEscalation'"

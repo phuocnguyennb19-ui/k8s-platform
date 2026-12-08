@@ -1,0 +1,18 @@
+# SEC-03: không bind ClusterRole quyền rộng (cluster-admin, admin, edit) từ repo consumer.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-admin-bindings
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [rolebindings, clusterrolebindings]
+  validationActions: [Deny]
+  validations:
+    - expression: "!(object.roleRef.name in ['cluster-admin', 'admin', 'edit'])"
+      messageExpression: "object.kind + '/' + object.metadata.name + ' bind ' + object.roleRef.name"

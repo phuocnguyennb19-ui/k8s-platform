@@ -1,0 +1,1 @@
+DIFF ./helmfile/k8s-cluster-infra--dev--namespaces-infra.yaml

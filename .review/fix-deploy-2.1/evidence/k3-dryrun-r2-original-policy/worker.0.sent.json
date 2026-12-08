@@ -1,0 +1,16 @@
+{
+ "apiVersion": "v1",
+ "kind": "ServiceAccount",
+ "metadata": {
+  "name": "worker",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/instance": "worker",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "worker",
+   "app.kubernetes.io/version": "6.9.2",
+   "helm.sh/chart": "universal-app-2.1.0"
+  }
+ },
+ "automountServiceAccountToken": false
+}

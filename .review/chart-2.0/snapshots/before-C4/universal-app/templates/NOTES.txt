@@ -1,0 +1,5 @@
+{{- if and .Values.secret.enabled (not (dig "checksumSalt" "" (.Values.platform | default dict))) }}
+WARNING: platform.checksumSalt is not set. The checksum/secret pod annotation is an unsalted sha256 of the
+`secret` values, readable by anyone who can read pods in {{ include "universal-app.namespace" . }}. Set platform.checksumSalt
+from an encrypted per-environment file (setting it rolls the pods that use the chart Secret once).
+{{- end }}

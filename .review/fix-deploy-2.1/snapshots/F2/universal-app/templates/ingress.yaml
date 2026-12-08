@@ -1,0 +1,83 @@
+{{- $ing := .Values.ingress }}
+{{- if $ing.enabled }}
+{{- if not .Values.service.enabled }}
+{{- fail "universal-app: ingress.enabled needs service.enabled" }}
+{{- end }}
+{{- if not $ing.hosts }}
+{{- fail "universal-app: ingress.hosts needs at least one entry" }}
+{{- end }}
+{{- /* With TLS configured, a rule host missing from every tls[].hosts would be served with the controller's default
+       certificate (F-20, 2.1.0). A wildcard tls host *.example.com covers one label (a.example.com). */}}
+{{- with $ing.tls }}
+{{- $tlsHosts := list }}
+{{- /* R-08: tls entries without hosts are valid (the controller matches the certificate's SANs); the check is skipped only
+       when NO entry lists hosts. Mixed entries: every rule host must be in a listed entry (round-2 F5). */}}
+{{- range . }}{{ if .hosts }}{{ $tlsHosts = concat $tlsHosts .hosts }}{{ end }}{{ end }}
+{{- if $tlsHosts }}
+{{- range $hi, $h := $ing.hosts }}
+{{- with $h.host }}
+{{- $wild := ternary (regexReplaceAll "^[^.]+\\." . "*.") "" (contains "." .) }}
+{{- if not (or (has . $tlsHosts) (and $wild (has $wild $tlsHosts))) }}
+{{- fail (printf "universal-app: ingress.hosts[%d].host %q is not in any ingress.tls[].hosts (%s); it would be served with the controller's default certificate: add it to a tls entry" $hi . (join ", " $tlsHosts)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $svcName := include "universal-app.fullname" . }}
+{{- $defaultPort := (first .Values.service.ports).name }}
+{{- $portNames := list }}{{ $portNumbers := list }}
+{{- range .Values.service.ports }}{{ $portNames = append $portNames (toString .name) }}{{ $portNumbers = append $portNumbers (int .port) }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" $svcName "component" "main" "labels" $ing.labels "annotations" $ing.annotations) | nindent 2 }}
+spec:
+  {{- with $ing.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $ing.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $hi, $h := $ing.hosts }}
+    - {{- with .host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          {{- range $pi, $p := (.paths | default (list (dict))) }}
+          {{- $port := .port | default $defaultPort }}
+          {{- $where := printf "ingress.hosts[%d].paths[%d].port" $hi $pi }}
+          {{- $backend := .service | default $svcName }}
+          {{- /* A string of digits is a port number (a port name always has a letter): "8080" used to render as name: 8080,
+                 which the API server rejects. Names follow DNS-1035; ports of the chart's own Service are checked by name/number. */}}
+          {{- $isNumber := or (not (kindIs "string" $port)) (regexMatch "^[0-9]+$" (toString $port)) }}
+          {{- if $isNumber }}
+          {{- $port = ternary (atoi (toString $port)) (int $port) (kindIs "string" $port) }}
+          {{- if and (eq $backend $svcName) (not (has $port $portNumbers)) }}
+          {{- fail (printf "universal-app: %s %d is not a port of Service %s (service.ports[].port: %s)" $where $port $svcName (join ", " $portNumbers)) }}
+          {{- end }}
+          {{- else }}
+          {{- if or (gt (len $port) 15) (not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $port)) }}
+          {{- fail (printf "universal-app: %s %q is neither a port number nor a valid port name (DNS-1035 label, at most 15 characters)" $where $port) }}
+          {{- end }}
+          {{- if and (eq $backend $svcName) (not (has $port $portNames)) }}
+          {{- fail (printf "universal-app: %s %q is not a port name of Service %s (service.ports[].name: %s)" $where $port $svcName (join ", " $portNames)) }}
+          {{- end }}
+          {{- end }}
+          - path: {{ .path | default "/" }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ $backend }}
+                port:
+                  {{- if not $isNumber }}
+                  name: {{ $port }}
+                  {{- else }}
+                  number: {{ $port }}
+                  {{- end }}
+          {{- end }}
+    {{- end }}
+{{- end }}

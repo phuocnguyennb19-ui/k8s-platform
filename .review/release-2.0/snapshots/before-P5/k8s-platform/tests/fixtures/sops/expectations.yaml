@@ -1,0 +1,30 @@
+# What scripts/verify.sh (sops:encrypt) asserts after encrypting secrets.template.yaml with
+# the repo's .sops.yaml rules (encrypted_regex '^(data|stringData)$'). Paths are yq paths.
+encrypted:              # value must start with ENC[
+  - .secrets.main.stringData.DB_PASSWORD
+  - .secrets.main.stringData.API_TOKEN
+  - .secrets.main.stringData.db_host
+  - '.secrets.main.data["tls.key"]'
+plaintext:              # value must be unchanged (structure stays reviewable in MRs)
+  - .secrets.main.enabled
+  - .secrets.main.type
+  - .secrets.main.asEnv
+  - .replicaNote
+# Paths that must be REJECTED by sops (no matching creation rule -> fail closed).
+rejected_paths:
+  - deploy/qa/demo/secrets.yaml              # unknown environment
+  - deploy/dev/demo/secret.yaml              # wrong file name
+  - deploy/dev/Demo_App/secrets.yaml         # not a DNS-1123 app directory
+  - deploy/dev/whitelist/demo/secrets.yaml   # nested too deep
+  - releases/demo/secrets.dev.enc.yaml       # layout before platform 4.0.0: refused
+  - infra/demo/secrets.dev.enc.yaml          # root infra/ (before clusters/): refused
+  - clusters/dev/infra/demo/secrets.prod.enc.yaml   # env of directory and file differ
+  - demo/secrets.dev.enc.yaml
+# Paths that must be accepted (one per creation rule).
+accepted_paths:
+  - deploy/dev/demo/secrets.yaml
+  - deploy/staging/demo/secrets.yaml
+  - deploy/prod/demo/secrets.yaml
+  - clusters/dev/infra/demo/secrets.dev.enc.yaml
+  - clusters/staging/infra/demo/secrets.staging.enc.yaml
+  - clusters/prod/infra/demo/secrets.prod.enc.yaml

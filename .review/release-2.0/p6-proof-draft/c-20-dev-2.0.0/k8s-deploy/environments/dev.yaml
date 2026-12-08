@@ -1,0 +1,46 @@
+# Cluster `dev` — cấu hình Helmfile của k8s-deploy (KHÔNG phải chart values, không bao giờ vào chart).
+# Nguồn: k8s-platform/clusters/dev/config.yaml (migrate 2026-11-20, bước 4). Key cho phép + kiểu: schemas/environment.yaml.
+#   appChart.chart/version  chart universal-app (GitLab OCI registry, quyết định D2) cho MỌI app của env; bump = MR riêng (Renovate).
+#                           1.0.0 → 1.3.0 → 1.4.0 (2026-11-26, remediation; prod còn 1.3.0 tới khi promote): chưa phát hành bản nào (audit C3).
+#   kubeContext/clusterName đích deploy (scripts CI của k8s-platform đọc file này, không override được trong CI).
+#   apiVersions             API có trên cluster nhưng helm template không thấy (CRD do k8s-cluster-infra cài). helmfile-deploy.sh
+#                           apply dừng TRƯỚC khi ghi nếu cluster thiếu một mục: external-secrets.io/v1 (ESO, hook ExternalSecret của app),
+#                           metrics.k8s.io/v1beta1 (metrics-server; env có app bật HPA) — AUD-04, AUD-12.
+#   podSecurity, namespaces Pod Security + NetworkPolicy default-deny của namespace app (release namespaces-apps).
+#                           enforce "" = chỉ audit/warn. defaultDeny: true chỉ khi mọi app của env bật networkPolicy.
+env: dev
+provider: aws
+kubeContext: CHANGEME-kube-context-dev
+clusterName: CHANGEME-eks-cluster-dev
+kubeVersion: "1.30.0"
+apiVersions:
+  - monitoring.coreos.com/v1
+  - external-secrets.io/v1
+  - cert-manager.io/v1          # Ingress TLS qua cert-manager.io/cluster-issuer (wave 2)
+# admissionPolicies (wave 2, 2026-11-27): VAP của platform-vap (k8s-cluster-infra) phải đang enforce trên cluster; helmfile-deploy.sh
+# diff/apply dừng (fail closed) nếu thiếu VAP, binding Deny, hoặc binding bị thu hẹp. Owner: admin cluster (bootstrap-policy).
+admissionPolicies:
+  kp-boundary-k8s-deploy: []
+  kp-pod-security: []
+appChart:
+  chart: oci://CHANGEME-gitlab-registry-host/CHANGEME-gitlab-group/k8s-platform/charts/universal-app
+  version: 2.0.0   # universal-app 2.0.0 (D64): cần patch 01 đã merge (k8s-platform docs/rollout-2.0.md)
+helmDefaults:
+  wait: true
+  waitForJobs: true
+  atomic: true
+  cleanupOnFail: true
+  timeout: 600
+  createNamespace: false
+  historyMax: 10
+podSecurity:
+  enforce: ""
+  auditWarn: restricted
+namespaces:
+  # ClusterIssuer letsencrypt (HTTP-01) có ở env này: mở 8089 ingress-nginx -> pod solver khi defaultDeny bật (wave 2).
+  acmeHttp01Solver: true
+  defaultDeny: false
+# Group Kubernetes của danh tính deploy CI repo này (k8s-cluster-infra rbac/dev.yaml); namespaces-* tạo RoleBinding cho chúng.
+rbac:
+  applyGroup: kp:k8s-deploy:apply
+  planGroup: kp:k8s-deploy:plan

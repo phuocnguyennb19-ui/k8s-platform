@@ -1,0 +1,11 @@
+# K3 negative case 1a: privileged Pod in app namespace kp-test (expect: refused; PSA enforce restricted runs first).
+apiVersion: v1
+kind: Pod
+metadata: {name: neg-privileged-pod, namespace: kp-test}
+spec:
+  containers:
+    - name: app
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+      securityContext: {privileged: true}
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}

@@ -1,0 +1,154 @@
+# grafana — môi trường dev. Chart values universal-app, ĐỘC LẬP: không gộp với env khác, không có values chung.
+# Platform (k8s-platform/helmfile.yaml.gotmpl) tự phát hiện thư mục này: release `grafana`, namespace `grafana`
+# (không đặt namespaceOverride; `monitoring` là namespace hạ tầng nên không dùng được cho app).
+# Lưu ý: kube-prometheus-stack (clusters/dev/infra/) đã chạy một Grafana khác trong namespace monitoring; release này độc lập.
+# Điều kiện trước khi apply:
+#   Secret `grafana-admin` (key admin-user, admin-password) trong namespace grafana, tạo NGOÀI release này
+#   (ExternalSecret/Terraform, cùng quy ước với Grafana của kube-prometheus-stack). Thiếu → pod CreateContainerConfigError.
+# Host theo quy ước <app>.<env>.<base-domain> như orders-api: external-dns (domainFilters dev.<base-domain>) chỉ nhận host này,
+# và gate placeholders bắt được CHANGEME (AUD-09; trước 2026-11-26 host là domain mẫu ngoài base-domain).
+# Datasource Prometheus: Service `kube-prometheus-stack-prometheus` (namespace monitoring, port 9090) của release hạ tầng.
+commonLabels:
+  app.kubernetes.io/part-of: observability
+  environment: dev
+image:
+  registry: docker.io
+  repository: grafana/grafana
+  tag: "12.0.0"
+# Image grafana/grafana chạy với uid 472; giữ các thiết lập restricted còn lại của chart.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 472
+  runAsGroup: 472
+  fsGroup: 472
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+env:
+  GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+  GF_ANALYTICS_REPORTING_ENABLED: "false"
+  GF_LOG_MODE: console
+  GF_SECURITY_ADMIN_USER:
+    valueFrom:
+      secretKeyRef:
+        name: grafana-admin
+        key: admin-user
+  GF_SECURITY_ADMIN_PASSWORD:
+    valueFrom:
+      secretKeyRef:
+        name: grafana-admin
+        key: admin-password
+  GF_SERVER_ROOT_URL: https://grafana.dev.CHANGEME-base-domain
+  GF_USERS_ALLOW_SIGN_UP: "false"
+# readOnlyRootFilesystem: Grafana ghi /tmp; dữ liệu (sqlite, plugins) nằm trên PVC ở /var/lib/grafana.
+volumes:
+  - emptyDir: {}
+    name: tmp
+volumeMounts:
+  - mountPath: /tmp
+    name: tmp
+deployment:
+  replicas: 1
+  # PVC ReadWriteOnce + sqlite: chỉ 1 pod, Recreate để pod cũ nhả volume trước.
+  strategy:
+    type: Recreate
+  lifecycle:
+    preStop:
+      sleep:
+        seconds: 10
+  ports:
+    - containerPort: 3000
+      name: http
+      protocol: TCP
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 10
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 10
+    failureThreshold: 6
+  startupProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 5
+    failureThreshold: 60
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  terminationGracePeriodSeconds: 40
+persistence:
+  enabled: true
+  mountPath: /var/lib/grafana
+  size: 5Gi
+  accessModes:
+    - ReadWriteOnce
+configMap:
+  enabled: true
+  asEnv: false
+  mountPath: /etc/grafana/provisioning/datasources
+  data:
+    datasources.yaml: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          uid: prometheus
+          access: proxy
+          url: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+          isDefault: true
+          editable: false
+service:
+  enabled: true
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: http
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - host: grafana.dev.CHANGEME-base-domain
+      paths:
+        - path: /
+          pathType: Prefix
+          port: http
+  tls:
+    - hosts:
+        - grafana.dev.CHANGEME-base-domain
+      secretName: grafana-tls
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: http
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9090
+          protocol: TCP
+serviceMonitor:
+  enabled: true
+  path: /metrics
+  interval: 30s

@@ -1,0 +1,28 @@
+# Key cho phép trong clusters/<env>/config.yaml (cấu hình Helmfile theo env, lộ ra .Values.environment; AUDIT F-20).
+# Dạng phẳng "<đường dẫn dưới environment>: <kiểu>" (string | bool | int | map | list). Key lạ hoặc sai kiểu →
+#   - helmfile.yaml.gotmpl fail ngay khi parse (mọi lệnh helmfile -e <env>),
+#   - scripts/verify.sh --only env-schema FAIL (kiểm từng file, kể cả env chưa dùng).
+# Thêm key mới cho Helmfile: khai ở đây trước (đổi file này = đổi hợp đồng của k8s-platform → bump version).
+env: string
+kubeContext: string
+domain: string
+clusterName: string
+awsRegion: string
+kubeVersion: string
+appChart: map
+appChart.chart: string
+appChart.version: string
+apiVersions: list
+helmDefaults: map
+helmDefaults.wait: bool
+helmDefaults.waitForJobs: bool
+helmDefaults.atomic: bool
+helmDefaults.cleanupOnFail: bool
+helmDefaults.timeout: int
+helmDefaults.createNamespace: bool
+helmDefaults.historyMax: int
+podSecurity: map
+podSecurity.enforce: string
+podSecurity.auditWarn: string
+namespaces: map
+namespaces.defaultDeny: bool

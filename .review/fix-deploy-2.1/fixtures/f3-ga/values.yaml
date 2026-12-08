@@ -1,0 +1,37 @@
+# f3-ga: fields that need Kubernetes >= GA (F3). The chart must refuse this on 1.30 and deploy it, fields intact, on
+# the newest release: Service trafficDistribution (GA 1.33), resizePolicy (GA 1.35), Job successPolicy (GA 1.33).
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"
+deployment:
+  ports:
+    - name: http
+      containerPort: 9898
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+  resizePolicy:
+    - resourceName: cpu
+      restartPolicy: NotRequired
+service:
+  enabled: true
+  trafficDistribution: PreferClose
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+jobs:
+  indexed:
+    image:
+      repository: busybox
+      tag: "1.37.0"
+    command: ["sh", "-c", "echo index=$JOB_COMPLETION_INDEX"]
+    completionMode: Indexed
+    completions: 3
+    parallelism: 3
+    successPolicy:
+      rules:
+        - succeededCount: 2

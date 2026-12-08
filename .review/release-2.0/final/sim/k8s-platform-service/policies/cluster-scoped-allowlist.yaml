@@ -1,0 +1,18 @@
+# Ngoại lệ tài nguyên cấp cluster cho k8s-platform-service (SEC-03), đọc bởi k8s-platform scripts/validate-repo.sh (bước policy).
+# Mặc định release service KHÔNG được render object cấp cluster (ClusterRole, ClusterRoleBinding, CustomResourceDefinition,
+# *WebhookConfiguration, PriorityClass, Namespace, StorageClass, PersistentVolume, ClusterSecretStore, ...).
+# Ngoại lệ cố định duy nhất (quyết định 9, Phase 0–1): release namespaces-services được tạo kind Namespace, và chỉ cho
+# namespace có trong policies/namespaces.yaml (owned) (helmfile.yaml.gotmpl tự tính, đối chiếu policies/namespaces.yaml).
+# Thêm entry chỉ khi có review bảo mật; CODEOWNERS phủ policies/.
+#
+# allow:
+#   - kind: ClusterRole
+#     name: my-svc-reader          # metadata.name khi render
+#     reason: "..."                # lý do, ticket
+#     owner: "@CHANGEME-gitlab-group/platform"
+#     expires: 2027-01-01
+#   - kind: rbac.allowPrivileged    # opt-out SEC-04 của chart (RBAC wildcard/escalate/bind/impersonate)
+#     name: my-svc                  # tên thư mục service
+#   - kind: security.allowPrivileged  # opt-in của chart cho pod privileged/hostPath/hostNetwork (AUDIT F-05)
+#     name: my-svc                    # tên thư mục service; values phải có security.reason
+allow: []

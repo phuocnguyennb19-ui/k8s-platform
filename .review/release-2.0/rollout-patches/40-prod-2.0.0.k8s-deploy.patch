@@ -1,0 +1,11 @@
+--- a/environments/prod.yaml
++++ b/environments/prod.yaml
+@@ -15,7 +15,7 @@
+   - monitoring.coreos.com/v1
+ appChart:
+   chart: oci://CHANGEME-gitlab-registry-host/CHANGEME-gitlab-group/k8s-platform/charts/universal-app
+-  version: 1.4.1   # universal-app 1.4.1: release riêng trước 2.0.0 (k8s-platform docs/rollout-2.0.md bước 1)
++  version: 2.0.0   # universal-app 2.0.0 (D64): sau staging, sau patch 10 (k8s-platform docs/rollout-2.0.md)
+ helmDefaults:
+   wait: true
+   waitForJobs: true

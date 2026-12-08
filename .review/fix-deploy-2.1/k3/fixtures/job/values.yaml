@@ -1,0 +1,17 @@
+# K3 copy (policy-compliant): + resources/readinessProbe required by policy/kyverno require-resources-and-probes.
+# job: one plain Job (no hook), no long-running workload.
+namespaceOverride: kp-test
+image:
+  repository: busybox
+  tag: "1.37.0"
+deployment:
+  enabled: false
+jobs:
+  once:
+    command: ["sh", "-c", "echo migrated; echo LIMIT=$LIMIT"]
+    backoffLimit: 1
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    env:
+      LIMIT: 5000000

@@ -1,0 +1,48 @@
+{{- range (include "universal-app.deploymentTargets" . | fromJsonArray) }}
+{{- $p := .podDisruptionBudget }}
+{{- if $p.enabled }}
+{{- if eq .kind "DaemonSet" }}
+{{- fail "universal-app: podDisruptionBudget cannot target a DaemonSet (deployment.kind: DaemonSet): kubectl drain skips DaemonSet pods (--ignore-daemonsets) and the DaemonSet controller recreates them on the node, so a PDB never protects them; remove podDisruptionBudget.enabled" }}
+{{- end }}
+{{- /* A budget that allows no voluntary disruption blocks kubectl drain (node upgrades) forever (F-19, 2.1.0). The floor
+       is the HPA minimum when autoscaling is on, else replicas. Percentages are checked only at 100% / 0%. */}}
+{{- if not $p.allowBlockingDrain }}
+{{- $hpa := .autoscaling | default dict }}
+{{- $floor := ternary (int (dig "minReplicas" 1 $hpa | default 1)) (int .replicas) (dig "enabled" false $hpa) }}
+{{- $where := ternary "podDisruptionBudget" (printf "%s.podDisruptionBudget" .values) (eq .values "deployment") }}
+{{- $blocking := false }}
+{{- /* R-07: a percentage minAvailable is rounded up by Kubernetes (50% of 1 replica = 1); 0 replicas never block. */}}
+{{- if lt $floor 1 }}
+{{- else if not (kindIs "invalid" $p.minAvailable) }}
+{{- $min := toString $p.minAvailable }}
+{{- $need := -1 }}
+{{- if regexMatch "^[0-9]+%$" $min }}{{ $need = div (add (mul (atoi (trimSuffix "%" $min)) $floor) 99) 100 }}
+{{- else if regexMatch "^[0-9]+$" $min }}{{ $need = atoi $min }}{{ end }}
+{{- if ge $need $floor }}{{ $blocking = true }}{{ end }}
+{{- else if not (kindIs "invalid" $p.maxUnavailable) }}
+{{- if has (toString $p.maxUnavailable) (list "0" "0%") }}{{ $blocking = true }}{{ end }}
+{{- end }}
+{{- if $blocking }}
+{{- $field := ternary (printf "minAvailable %v" $p.minAvailable) (printf "maxUnavailable %v" $p.maxUnavailable) (not (kindIs "invalid" $p.minAvailable)) }}
+{{- fail (printf "universal-app: %s allows no voluntary disruption (%s with %d replica(s)), so kubectl drain can never evict these pods; lower minAvailable, raise replicas (or autoscaling.minReplicas), or set %s.allowBlockingDrain: true as an explicit exception" $where $field $floor $where) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" (include "universal-app.resourceName" (dict "root" $ "suffix" .suffix)) "component" .component "labels" $p.labels "annotations" $p.annotations "version" .version) | nindent 2 }}
+spec:
+  {{- if not (kindIs "invalid" $p.minAvailable) }}
+  minAvailable: {{ $p.minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ ternary 1 $p.maxUnavailable (kindIs "invalid" $p.maxUnavailable) }}
+  {{- end }}
+  {{- with $p.unhealthyPodEvictionPolicy }}
+  unhealthyPodEvictionPolicy: {{ . }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "universal-app.selectorLabels" (dict "root" $ "component" .component) | nindent 6 }}
+{{- end }}
+{{- end }}

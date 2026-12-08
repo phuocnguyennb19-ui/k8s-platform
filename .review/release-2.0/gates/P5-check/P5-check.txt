@@ -1,0 +1,2 @@
+chart 1.4.1: 12 identical, 0 differing (vs baseline/render-pin141/helmfile)
+chart 2.0: 12 identical, 0 differing (vs baseline-2.0/helmfile-patched)

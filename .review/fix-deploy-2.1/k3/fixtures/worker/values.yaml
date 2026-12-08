@@ -1,0 +1,36 @@
+# K3 copy (policy-compliant): + resources/readinessProbe required by policy/kyverno require-resources-and-probes.
+# worker: main Deployment + worker Deployment sharing env, ConfigMap and a zone spread (F2: each spreads on its own pods).
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"
+env:
+  QUEUE_SIZE: 1000000
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+deployment:
+  ports:
+    - name: http
+      containerPort: 9898
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+workers:
+  bg:
+    command: ["./podinfo", "--port=9899"]
+    readinessProbe:
+      httpGet: {path: /readyz, port: 9899}
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    env:
+      QUEUE_SIZE: 2500000
+configMap:
+  enabled: true
+  asEnv: true
+  data:
+    BATCH: 1000000

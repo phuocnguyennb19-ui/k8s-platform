@@ -1,0 +1,36 @@
+# Synthetic ACME HTTP-01 solver pod, transcribed from cert-manager v1.21.3 pkg/issuer/acme/http/pod.go (buildDefaultPod) with the
+# controller default ACMEHTTP01SolverRunAsNonRoot=true (internal/apis/config/controller/v1alpha1/defaults.go). Wave 2, 2026-11-27.
+# Not output of a real cluster. Image tag = chart appVersion; listen port value is a constant not confirmed from source (8089 used here,
+# as in the allow-acme-http01-solver NetworkPolicy).
+apiVersion: v1
+kind: Pod
+metadata:
+  generateName: cm-acme-http-solver-
+  namespace: orders
+  labels:
+    acme.cert-manager.io/http01-solver: "true"
+  annotations:
+    sidecar.istio.io/inject: "false"
+    cluster-autoscaler.kubernetes.io/safe-to-evict: "true"
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: OnFailure
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: acmesolver
+      image: quay.io/jetstack/cert-manager-acmesolver:v1.21.3
+      args: ["--listen-port=8089"]
+      ports:
+        - name: http
+          containerPort: 8089
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

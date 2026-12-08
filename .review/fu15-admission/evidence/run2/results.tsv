@@ -1,0 +1,77 @@
+setup	policies-ready	PASS	7 ValidatingPolicy, webhooks configured
+offline	clusterrolebinding-cluster-admin	PASS	fails disallow-admin-bindings
+offline	cronjob-no-resources	PASS	fails require-resources-and-probes
+offline	ds-no-readiness	PASS	fails require-resources-and-probes
+offline	hostnetwork	PASS	fails disallow-privileged-pods
+offline	hostpath	PASS	fails disallow-privileged-pods
+offline	latest-upper	PASS	fails require-pinned-images
+offline	latest	PASS	fails require-pinned-images
+offline	no-readiness	PASS	fails require-resources-and-probes
+offline	no-resources	PASS	fails require-resources-and-probes
+offline	nodename	PASS	fails disallow-node-pinning
+offline	pod-nodename	PASS	fails disallow-node-pinning
+offline	privileged	PASS	fails disallow-privileged-pods
+offline	rolebinding-admin	PASS	fails disallow-admin-bindings
+offline	schedulername	PASS	fails disallow-node-pinning
+offline	service-externalips	PASS	fails disallow-service-externalips
+offline	untagged	PASS	fails require-pinned-images
+offline	clusterrole	PASS	fails disallow-cluster-scoped
+denied	clusterrolebinding-cluster-admin	PASS	disallow-admin-bindings: Policy disallow-admin-bindings failed: ClusterRoleBinding/neg-cluster-admin bind cluster-admin
+denied	cronjob-no-resources	PASS	require-resources-and-probes: Policy require-resources-and-probes failed: CronJob/neg-cron-no-resources: mọi container cần resources.requests.cpu, res
+denied	ds-no-readiness	PASS	require-resources-and-probes: Policy require-resources-and-probes failed: DaemonSet/neg-ds-no-readiness: container app cần readinessProbe
+denied	hostnetwork	PASS	disallow-privileged-pods: Policy disallow-privileged-pods failed: Deployment/neg-hostnetwork: hostNetwork/hostPID/hostIPC không được bật
+denied	hostpath	PASS	disallow-privileged-pods: Policy disallow-privileged-pods failed: Deployment/neg-hostpath: volume hostPath không được dùng
+denied	latest-upper	PASS	require-pinned-images: Policy require-pinned-images failed: Deployment/neg-latest-upper: image phải có tag cụ thể (không latest) hoặc digest
+denied	latest	PASS	require-pinned-images: Policy require-pinned-images failed: Deployment/neg-latest: image phải có tag cụ thể (không latest) hoặc digest
+denied	no-readiness	PASS	require-resources-and-probes: Policy require-resources-and-probes failed: Deployment/neg-no-readiness: container app cần readinessProbe
+denied	no-resources	PASS	require-resources-and-probes: Policy require-resources-and-probes failed: Deployment/neg-no-resources: mọi container cần resources.requests.cpu, resou
+denied	nodename	PASS	disallow-node-pinning: Policy disallow-node-pinning failed: Deployment/neg-nodename: nodeName/schedulerName không được đặt (bỏ qua scheduler, n
+denied	pod-nodename	PASS	disallow-node-pinning: Policy disallow-node-pinning failed: Pod/neg-pod-nodename: nodeName/schedulerName không được đặt (bỏ qua scheduler, node
+denied	privileged	PASS	disallow-privileged-pods: Policy disallow-privileged-pods failed: Deployment/neg-privileged: container privileged hoặc allowPrivilegeEscalation
+denied	rolebinding-admin	PASS	disallow-admin-bindings: Policy disallow-admin-bindings failed: RoleBinding/neg-admin bind admin
+denied	schedulername	PASS	disallow-node-pinning: Policy disallow-node-pinning failed: Deployment/neg-schedulername: nodeName/schedulerName không được đặt (bỏ qua schedul
+denied	service-externalips	PASS	disallow-service-externalips: Policy disallow-service-externalips failed: Service/neg-externalips: spec.externalIPs không được dùng (CVE-2020-8554)
+denied	untagged	PASS	require-pinned-images: Policy require-pinned-images failed: Deployment/neg-untagged: image phải có tag cụ thể (không latest) hoặc digest
+scope	deployment-everything-wrong	PASS	accepted in pa-other
+scope	rolebinding-admin	PASS	accepted in pa-other
+scope	service-externalips	PASS	accepted in pa-other
+scope	ci-only-clusterrole	PASS	accepted at admission (CI-only policy)
+positive	deployment	PASS	examples/01-default Ready
+positive	statefulset	PASS	examples/12-statefulset Ready, PVC Bound Bound
+positive	daemonset	PASS	examples/13-daemonset Ready
+positive	job-complete	PASS	migrate+seed hooks completed and deleted, reindex Complete, 0 pod with finalizer
+positive	job-cleanup	PASS	uninstall left no Job or Pod
+positive	cronjob	PASS	job pa-cron-report-29935294 Complete, finalizer removed
+positive	rolling-update	PASS	new ReplicaSet rolled out
+positive	scale	PASS	1 -> 3 Ready -> 1
+positive	pod-update	PASS	label on scheduled pod pa-deploy-7ccf595f59-82m7m accepted
+fu15	vap-typecheck	PASS	platform-vap compiles, 0 type warnings
+fu15	app:remove-part-of	PASS	denied: may only write in namespaces labelled app.kubernetes.io/part-of=k8s-deploy, plus its release stat
+fu15	app:change-part-of	PASS	denied: may only write in namespaces labelled app.kubernetes.io/part-of=k8s-deploy, plus its release stat
+fu15	app:enforce-privileged	PASS	denied: may not change the platform labels of Namespace pa-app: app.kubernetes.io/part-of and pod-secu
+fu15	app:remove-enforce	PASS	denied: may not change the platform labels of Namespace pa-app: app.kubernetes.io/part-of and pod-secu
+fu15	app:audit-baseline	PASS	denied: may not change the platform labels of Namespace pa-app: app.kubernetes.io/part-of and pod-secu
+fu15	app:enforce-version-v1.22	PASS	denied: may not change the platform labels of Namespace pa-app: app.kubernetes.io/part-of and pod-secu
+fu15	app:unknown-psa-key	PASS	denied: may not change the platform labels of Namespace pa-app: app.kubernetes.io/part-of and pod-secu
+fu15	app:part-of-on-other-ns	PASS	denied: may only write in namespaces labelled app.kubernetes.io/part-of=k8s-deploy, plus its release stat
+fu15	app:create-ns-privileged	PASS	denied: may not change the platform labels of Namespace pa-new-priv: app.kubernetes.io/part-of and pod
+fu15	app:create-ns-without-psa	PASS	denied: may not change the platform labels of Namespace pa-new-nopsa: app.kubernetes.io/part-of and po
+fu15	platform:remove-part-of	PASS	allowed
+fu15	platform:change-part-of	PASS	allowed
+fu15	platform:enforce-privileged	PASS	allowed
+fu15	platform:remove-enforce	PASS	allowed
+fu15	platform:audit-baseline	PASS	allowed
+fu15	platform:enforce-version-v1.22	PASS	allowed
+fu15	platform:unknown-psa-key	PASS	allowed
+fu15	platform:part-of-on-other-ns	PASS	allowed
+fu15	platform:create-ns-privileged	PASS	allowed
+fu15	platform:create-ns-without-psa	PASS	allowed
+fu15	app:create-ns-platform-profile	PASS	allowed
+fu15	app:same-labels-reapplied	PASS	allowed
+fu15	app:enforce-version-v1.31	PASS	allowed
+fu15	app:unrelated-label	PASS	allowed
+fu15	rbac:get-namespaces	PASS	can-i=yes
+fu15	rbac:create-namespaces	PASS	can-i=yes
+fu15	rbac:patch-namespaces	PASS	can-i=yes
+fu15	rbac:update-namespaces	PASS	can-i=no
+fu15	rbac:delete-namespaces	PASS	can-i=no

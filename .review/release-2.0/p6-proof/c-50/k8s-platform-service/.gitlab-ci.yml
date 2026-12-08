@@ -1,0 +1,47 @@
+# k8s-platform-service — pipeline từ CI template của k8s-platform, pin ở MỘT tag (đổi tag = MR riêng, Renovate).
+# validate (yamllint, SOPS, schema/ownership, render, kubeconform, Kyverno) + security scan + diff/apply dev → staging → prod.
+# Thứ tự giữa các repo: k8s-cluster-infra deploy trước (CRD, controller); repo consumer fail trước khi ghi nếu thiếu API.
+# CHANGEME-*: placeholder (k8s-platform/docs/PLACEHOLDERS.md); role ARN là role RIÊNG của repo này (bước 6b, cần duyệt IAM).
+# Cài đặt bắt buộc trên GitLab: "Minimum role to use pipeline variables = No one allowed"; protected environment
+# production; job token của repo này nằm trong allowlist của k8s-platform (clone tag + pull chart).
+include:
+  - project: CHANGEME-gitlab-group/k8s-platform
+    ref: v4.1.0
+    file: ci/templates/validate.yml
+    inputs:
+      platform_ref: v4.1.0
+  - project: CHANGEME-gitlab-group/k8s-platform
+    ref: v4.1.0
+    file: ci/templates/security-scan.yml
+    inputs:
+      iac_allow_failure: false
+      images_allow_failure: false
+  - project: CHANGEME-gitlab-group/k8s-platform
+    ref: v4.1.0
+    file: ci/templates/deploy-helmfile.yml
+    inputs:
+      platform_ref: v4.1.0
+      dev_account_id: "CHANGEME-aws-account-id-dev"
+      dev_plan_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-dev:role/gitlab-k8s-platform-service-plan-dev"
+      dev_apply_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-dev:role/gitlab-k8s-platform-service-apply-dev"
+      staging_account_id: "CHANGEME-aws-account-id-staging"
+      staging_plan_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-staging:role/gitlab-k8s-platform-service-plan-staging"
+      staging_apply_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-staging:role/gitlab-k8s-platform-service-apply-staging"
+      prod_account_id: "CHANGEME-aws-account-id-prod"
+      prod_plan_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-prod:role/gitlab-k8s-platform-service-plan-prod"
+      prod_apply_role_arn: "arn:aws:iam::CHANGEME-aws-account-id-prod:role/gitlab-k8s-platform-service-apply-prod"
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - validate
+  - dev
+  - staging
+  - production

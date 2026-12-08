@@ -1,0 +1,2 @@
+error: resource mapping not found for name: "grafana" namespace: "kp-test" from "evidence/r3/k8s-deploy__deploy__dev__grafana/7.yaml": no matches for kind "ServiceMonitor" in version "monitoring.coreos.com/v1"
+ensure CRDs are installed first

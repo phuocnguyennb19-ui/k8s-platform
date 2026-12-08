@@ -1,0 +1,6 @@
+# vanilla-min: only the image (and the test namespace). podinfo listens on 9898 and runs with the chart's default
+# restricted securityContext (uid 10001, read-only root filesystem).
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"

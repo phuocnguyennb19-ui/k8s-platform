@@ -1,0 +1,20 @@
+# Helmfile state values for scripts/e2e.sh ONLY (passed with --state-values-file; never used by CI).
+# Replaces the CHANGEME- Helmfile env values (clusters/<env>/config.yaml) with test values for every env.
+# Chart values (images, probes, secrets) are overridden separately by E2E_OVERLAY_DIR (overlays/).
+# Sentinel. e2e.sh always overrides it with --state-values-set kubeContext=<kind|k3d>-tmp-uapp-<suffix>
+# and passes the same --kube-context explicitly.
+# Keys nest under `environment:` (k8s-platform schemas/environment.yaml).
+environment:
+
+  kubeContext: kind-tmp-uapp-unset
+  domain: e2e.local                 # infra only; orders-api host orders.e2e.local comes from overlays/deploy/orders-api.yaml
+  clusterName: tmp-uapp-e2e         # only read by infra (external-dns), which e2e.sh never deploys
+
+  # universal-app fails an enabled httpRoute without gateway.networking.k8s.io/v1 (orders-api overlay), and
+  # offline renders have no cluster to ask. A list replaces: repeat monitoring.coreos.com/v1 from clusters/<env>/config.yaml.
+  apiVersions:
+    - monitoring.coreos.com/v1
+    - gateway.networking.k8s.io/v1
+
+  helmDefaults:
+    timeout: 300                    # seconds; deep-merged, wait/atomic/... from defaults.yaml stay

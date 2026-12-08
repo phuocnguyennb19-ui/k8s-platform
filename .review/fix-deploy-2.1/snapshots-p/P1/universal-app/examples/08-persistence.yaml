@@ -1,0 +1,28 @@
+# 8. PVC and volume mounts. storageClassName null = cluster default; set it per cluster.
+image:
+  repository: ghcr.io/example/uploader
+  tag: "0.9.0"
+deployment:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  readinessProbe:
+    httpGet: {path: /ready, port: http}
+  strategy:
+    type: Recreate      # a ReadWriteOnce volume attaches to one node at a time
+persistence:
+  enabled: true
+  size: 10Gi
+  mountPath: /var/lib/uploader
+  storageClassName: null
+volumes:
+  - name: tmp
+    emptyDir: {sizeLimit: 256Mi}
+  - name: certs
+    secret: {secretName: uploader-ca}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: certs
+    mountPath: /etc/ssl/custom
+    readOnly: true

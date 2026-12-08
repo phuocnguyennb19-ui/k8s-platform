@@ -1,0 +1,71 @@
+diff -ruN a/charts/universal-app/README.md charts/universal-app/README.md
+--- a/charts/universal-app/README.md	2026-11-26 15:42:38
++++ b/charts/universal-app/README.md	2026-11-27 14:40:18
+@@ -72,13 +72,28 @@
+ 
+ | Kind of key | Rule | Keys |
+ |---|---|---|
+-| Objects and scalars | The workload's non-empty value wins over the shared one | `image.*`, `podSecurityContext`, `securityContext`, `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName`, `serviceAccountName` |
++| Objects and scalars | The workload's non-empty value wins over the shared one | `image.*`, `podSecurityContext`, `securityContext`, `nodeSelector`, `affinity`, `podAntiAffinityPreset`, `tolerations`, `topologySpreadConstraints`, `priorityClassName`, `serviceAccountName` |
+ | Lists | Shared entries first, then the workload's | `extraEnv`, `envFrom` (+ `extraEnvFrom`), `volumes`, `volumeMounts`, `initContainers` (after `extraInitContainers`) |
+ | `env`, `extraPodSpec` maps | Merged key by key; the workload's key wins | `env`, `extraPodSpec` |
+ | Per-workload only | Not shared | `command`, `args`, `workingDir`, `ports`, `volumeDevices`, `resources`, probes, `lifecycle`, `sidecars`, `terminationGracePeriodSeconds`, `podAnnotations`, `podLabels` (merged over the shared ones) |
+ 
+ Init containers and sidecars without a `securityContext` inherit the main container's. A workload item without `enabled` is enabled.
+ 
++`podAntiAffinityPreset` is replaced as a whole block, never merged key by key: a workload that sets its own preset keeps
++none of the shared `topologyKey` or `weight`, and the missing keys fall back to the chart defaults
++(`kubernetes.io/hostname`, `100`). Repeat every key the workload needs:
++
++```yaml
++podAntiAffinityPreset:            # shared: soft, spread across zones
++  type: soft
++  topologyKey: topology.kubernetes.io/zone
++workers:
++  consumer:
++    podAntiAffinityPreset:        # whole block: without topologyKey this worker would spread by hostname
++      type: hard
++      topologyKey: topology.kubernetes.io/zone
++```
++
+ ### Naming and metadata
+ 
+ | Key | Type | Default | Purpose |
+@@ -111,7 +126,7 @@
+ | `extraContainers` | list | `[]` | Sidecars on Deployment and worker pods only. A sidecar would keep a Job from completing. |
+ | `podAnnotations`, `podLabels` | map | `{}` | Metadata on every pod. |
+ | `nodeSelector`, `affinity`, `tolerations` | object/list | empty | Scheduling for every pod. |
+-| `podAntiAffinityPreset.type` | enum | `""` | `soft` or `hard` anti-affinity between replicas of each Deployment and worker; Jobs skipped. Ignored when `affinity.podAntiAffinity` is set. |
++| `podAntiAffinityPreset.type` | enum | `""` | `soft` or `hard` anti-affinity between replicas of each Deployment and worker; Jobs skipped. Ignored when `affinity.podAntiAffinity` is set. A workload's own preset replaces the shared block whole (see [Inheritance](#inheritance-between-workloads)). |
+ | `podAntiAffinityPreset.topologyKey`, `weight` | string, int | `kubernetes.io/hostname`, `100` | Spread domain and `soft` weight. |
+ | `topologySpreadConstraints` | list | `[]` | Items without `labelSelector` get the workload's selector. |
+ | `priorityClassName` | string | `""` | PriorityClass for every pod. |
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 14:38:56
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:41:26
+@@ -320,6 +320,12 @@
+   if grep -q "$SALT" <<<"$salted"; then fail "checksumSalt never rendered"; else pass "checksumSalt never rendered"; fi
+   if [[ "$(grep -c 'checksum/secret: 6a5a28e4' <<<"$salted")" == 4 ]]; then pass "salted checksum on every workload"; else fail "salted checksum on every workload"; fi
+ 
++  # 1.5.0 C7 (behavior unchanged, now documented): a workload's podAntiAffinityPreset replaces the shared block whole.
++  PRESET=(--set podAntiAffinityPreset.type=soft --set podAntiAffinityPreset.topologyKey=topology.kubernetes.io/zone --set 'workers.w.command={a}')
++  expect_render "preset: shared block on main" 'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}"
++  expect_render "preset: worker block replaces whole" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "kubernetes.io/hostname" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard
++  expect_render "preset: worker repeats topologyKey" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard --set workers.w.podAntiAffinityPreset.topologyKey=topology.kubernetes.io/zone
++
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+     local label="$1" kind="$2" want="$3"; shift 3
+diff -ruN a/charts/universal-app/values.yaml charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml	2026-11-27 14:38:56
++++ b/charts/universal-app/values.yaml	2026-11-27 14:40:18
+@@ -115,7 +115,8 @@
+ # -- affinity for every pod.
+ affinity: {}
+ # Anti-affinity between replicas of the same Deployment or worker (Jobs/CronJobs are skipped).
+-# Ignored for a workload whose affinity already sets `podAntiAffinity`.
++# Ignored for a workload whose affinity already sets `podAntiAffinity`. A workload's own `podAntiAffinityPreset` replaces
++# this block whole: keys it omits (topologyKey, weight) fall back to the chart defaults, not to the values below.
+ podAntiAffinityPreset:
+   # -- "" (off) | soft (prefer different nodes) | hard (require different nodes; pods stay Pending without enough nodes).
+   type: ""

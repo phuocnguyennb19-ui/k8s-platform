@@ -1,0 +1,6 @@
+# DRAFT (Phase 3.2) - would become a bootstrap-tier release (applied only by `helmfile-deploy.sh <env> bootstrap`), not a
+# clusters/<env>/infra/<c>/release.yaml (routine pipeline). Not wired into helmfile.yaml.gotmpl until D62 + this draft are approved.
+name: external-secrets-crds
+namespace: external-secrets          # release state only; CRDs are cluster-scoped
+chart: ./drafts/eso-crds
+labels: {group: bootstrap, tier: bootstrap, app: external-secrets-crds, repo: k8s-cluster-infra}

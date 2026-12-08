@@ -1,0 +1,9 @@
+# DRAFT (Phase 3.2) - values to merge into clusters/<env>/infra/external-secrets/values.yaml in TWO separate, approved steps
+# (see README.md "Migration"); do not apply both at once: Helm deletes resources that leave the manifest.
+step1:
+  crds:
+    annotations: {helm.sh/resource-policy: keep}   # CRDs survive the next step
+step2:
+  installCRDs: false                               # controller release stops rendering CRDs
+  processClusterExternalSecret: false              # removes namespaces update/patch (F-ESO-2) - only if no ClusterExternalSecret is used
+  crds: {createClusterExternalSecret: false}

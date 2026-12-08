@@ -1,0 +1,43 @@
+diff -ruN a/helmfile.yaml.gotmpl b/helmfile.yaml.gotmpl
+--- a/helmfile.yaml.gotmpl
++++ b/helmfile.yaml.gotmpl
+@@ -64,6 +64,21 @@
+   {{- end }}
+ {{- end }}
+ 
++{{- /* universal-app >= 2.0.0 (D64 of k8s-platform): the releases that carry platform objects through extraObjects (Namespace,
++     RBAC, admission, ClusterIssuer) need platform.extraObjects.mode=infrastructure. Chart 1.x has no such key and its schema
++     rejects it, so the flag follows the chart: pinned chart = appChart.version >= 2.0.0; local chart (APP_CHART, tests) = its
++     values.schema.json declares platform.extraObjects. Raising the pin therefore switches the flag in the same change.
++     Never set by application values. */}}
++{{- $carrierMode := false }}
++{{- if env "APP_CHART" }}
++  {{- $acSchema := readFile (printf "%s/values.schema.json" (env "APP_CHART")) | fromJson }}
++  {{- $carrierMode = hasKey (dig "properties" "platform" "properties" dict $acSchema) "extraObjects" }}
++{{- else }}
++  {{- $carrierMode = ge (semver $acVersion).Major 2 }}
++{{- end }}
++{{- $infraValues := dict }}
++{{- if $carrierMode }}{{ $infraValues = dict "platform" (dict "extraObjects" (dict "mode" "infrastructure")) }}{{ end }}
++
+ {{- /* ---------- ranh giới namespace (policies/namespaces.yaml) ---------- */}}
+ {{- $pol := readFile "policies/namespaces.yaml" | fromYaml | default dict }}
+ {{- $releaseHome := $pol.releaseHome | default "kube-system" }}
+@@ -114,6 +129,7 @@
+       {{- fail (printf "%s/release.yaml: chartVersion '%s' phải là version cố định" $w $version) }}
+     {{- end }}
+   {{- else if (dig "chartVersion" "" $r) }}{{ fail (printf "%s/release.yaml: chartVersion cần chart" $w) }}{{ end }}
++  {{- if and (not $external) (hasKey $v "platform") }}{{ fail (printf "%s/values.yaml: key 'platform' (vd. platform.extraObjects.mode, checksumSalt) do lớp platform đặt, không được đặt trong values của service" $w) }}{{ end }}
+   {{- $ns := dig "namespace" "" $r | default (dig "namespaceOverride" "" $v) | default $name | toString }}
+   {{- if not (regexMatch $dns1123 $ns) }}{{ fail (printf "%s: namespace '%s' phải là DNS-1123" $w $ns) }}{{ end }}
+   {{- if hasKey $owner $ns }}{{ fail (printf "%s: namespace '%s' không thuộc k8s-platform-service (%s; policies/namespaces.yaml)" $w $ns (index $owner $ns)) }}{{ end }}
+@@ -179,6 +195,9 @@
+         serviceAccount: {create: false}
+         extraObjects:
+           {{- toYaml $objects | nindent 10 }}
++      {{- with $infraValues }}
++      - {{ toJson . }}
++      {{- end }}
+ {{- end }}
+ {{- range $name := keys $svcs | sortAlpha }}
+   {{- $s := index $svcs $name }}

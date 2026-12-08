@@ -1,0 +1,29 @@
+{
+ "apiVersion": "v1",
+ "kind": "ReplicationController",
+ "metadata": {
+  "name": "x-deployment",
+  "namespace": "external-dns"
+ },
+ "spec": {
+  "selector": {
+   "a": "b"
+  },
+  "template": {
+   "metadata": {
+    "labels": {
+     "a": "b"
+    }
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "c",
+      "image": "busybox:1.36.1"
+     }
+    ],
+    "hostIPC": true
+   }
+  }
+ }
+}

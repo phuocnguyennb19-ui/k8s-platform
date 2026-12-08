@@ -1,0 +1,18 @@
+# An application release that sets the infrastructure mode itself (helmfile of k8s-deploy refuses this key since patch 01;
+# here the values reach the chart directly). The chart renders these objects; the Kyverno CI policies must refuse every
+# cluster-scoped object and the admin binding (layer 2 of the policy step), whatever the chart allowed.
+image: {repository: ghcr.io/example/api, tag: "1.2.0"}
+# The Deployment itself is compliant (require-resources-and-probes, 2026-11-30): only the extraObjects must fail.
+deployment:
+  resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}
+  readinessProbe: {httpGet: {path: /ready, port: http}}
+platform:
+  extraObjects: {mode: infrastructure}
+extraObjects:
+  - {apiVersion: v1, kind: Namespace, metadata: {name: misuse-ns}}
+  - {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: {name: misuse-cr}, rules: [{apiGroups: [""], resources: [secrets], verbs: [get]}]}
+  - {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRoleBinding, metadata: {name: misuse-crb}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: misuse, namespace: orders}]}
+  - {apiVersion: rbac.authorization.k8s.io/v1, kind: RoleBinding, metadata: {name: misuse-rb}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}, subjects: [{kind: ServiceAccount, name: misuse, namespace: orders}]}
+  - {apiVersion: admissionregistration.k8s.io/v1, kind: ValidatingAdmissionPolicy, metadata: {name: misuse-vap}, spec: {validations: [{expression: "true"}]}}
+  - {apiVersion: admissionregistration.k8s.io/v1, kind: ValidatingAdmissionPolicyBinding, metadata: {name: misuse-vapb}, spec: {policyName: kp-pod-security, validationActions: [Audit]}}
+  - {apiVersion: cert-manager.io/v1, kind: ClusterIssuer, metadata: {name: misuse-ci}, spec: {selfSigned: {}}}

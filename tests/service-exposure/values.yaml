@@ -1,0 +1,19 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+metadata:
+  name: namespaces
+namespaces:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: orders
+      labels: {app.kubernetes.io/part-of: k8s-deploy}
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: ingress-nginx
+      labels: {app.kubernetes.io/part-of: k8s-cluster-infra}
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: unlabelled

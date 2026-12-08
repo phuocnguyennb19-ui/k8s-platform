@@ -1,0 +1,212 @@
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: demo
+      app.kubernetes.io/name: demo
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+      - ipBlock:
+          cidr: 10.0.0.0/16
+      ports:
+      - port: http
+        protocol: TCP
+  egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    - ports:
+      - port: 443
+        protocol: TCP
+      to:
+      - ipBlock:
+          cidr: 10.0.0.0/16
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/example-api
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "gp3"
+  resources:
+    requests:
+      storage: "20Gi"
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/name: demo
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: demo
+      app.kubernetes.io/name: demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: demo
+        app.kubernetes.io/name: demo
+    spec:
+      serviceAccountName: demo
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      tolerations:
+        - effect: NoSchedule
+          key: dedicated
+          operator: Equal
+          value: apps
+      containers:
+        - name: app
+          image: "111111111111.dkr.ecr.eu-west-1.amazonaws.com/example/api:1.2.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: chart-data
+      volumes:
+        - name: chart-data
+          persistentVolumeClaim:
+            claimName: demo
+---
+# Source: universal-app/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 1.2.0
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+spec:
+  ingressClassName: alb
+  rules:
+    -
+      host: "api.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: demo
+                port:
+                  name: http

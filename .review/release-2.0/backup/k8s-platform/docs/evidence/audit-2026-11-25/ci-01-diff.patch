@@ -1,0 +1,20 @@
+--- a/k8s-platform/scripts/verify.sh
++++ b/k8s-platform/scripts/verify.sh
+@@ -623,7 +623,7 @@
+   if (cd scripts && shellcheck -x -s bash ./*.sh ../providers/*/provider.sh); then record PASS shellcheck "scripts/*.sh providers/*/provider.sh"; else record FAIL shellcheck "see log above"; fi
+ }
+ 
+-# --------------------------------------------------------# ---------------------------------------------------------------- discovery (auto-discovery behaviour)
++# ---------------------------------------------------------------- discovery (auto-discovery behaviour)
+ # Each case copies the platform (helmfile.yaml.gotmpl, schemas/, clusters/) into .verify/discovery/<case>/
+ # (never the real tree), lays <case>/platform/ over it when present, and runs helmfile there with
+ # DEPLOY_DIR=tests/fixtures/discovery/<case>/deploy (a complete deploy/ tree). Offline: --skip-deps (+ --skip-refresh),
+@@ -962,7 +962,7 @@
+   done
+ }
+ 
+--------- driver
++# ---------------------------------------------------------------- driver
+ all_steps() {
+   local e
+   for e in "${ENVS[@]}"; do printf '%s\n' "list:${e}" "lint:${e}" "template:${e}" "assert:${e}" "policy:${e}" "readiness:${e}" "placeholders:${e}" "infra:${e}"; done

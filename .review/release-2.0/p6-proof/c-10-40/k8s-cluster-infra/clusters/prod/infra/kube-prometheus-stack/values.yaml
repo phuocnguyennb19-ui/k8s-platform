@@ -1,0 +1,30 @@
+# kube-prometheus-stack — giá trị chung mọi env.
+prometheus:
+  prometheusSpec:
+    # Chọn MỌI ServiceMonitor/PodMonitor trong cluster, không chỉ cái có nhãn release=kube-prometheus-stack
+    # (universal-app tạo ServiceMonitor không có nhãn đó).
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 15d
+    replicas: 2
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 100Gi
+grafana:
+  enabled: true
+  # AUDIT F-07b: không dùng mật khẩu admin mặc định của chart (adminPassword "prom-operator").
+  # Secret `grafana-admin` (key admin-user, admin-password) trong namespace monitoring tạo NGOÀI release này
+  # (ExternalSecret/Terraform), phải có trước lần apply; verify.sh `infra-secrets` FAIL nếu adminPassword được đặt
+  # trong clusters/<env>/infra/kube-prometheus-stack/*.yaml hoặc existingSecret bị bỏ.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2

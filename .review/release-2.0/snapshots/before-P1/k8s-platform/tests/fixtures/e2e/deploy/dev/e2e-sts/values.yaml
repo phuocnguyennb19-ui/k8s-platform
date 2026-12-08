@@ -1,0 +1,68 @@
+# Test-only service for scripts/e2e.sh (never deployed outside the temporary cluster).
+# Converted 2026-11-17 from tests/fixtures/e2e/services/e2e-sts/ (values.yaml + dev.yaml + release.yaml).
+# e2e-sts — StatefulSet with volumeClaimTemplate (scenario c), RBAC + NetworkPolicy + PDB (scenario d),
+# uninstall without leftovers (scenario i). Public image, chart default securityContext.
+image:
+  registry: docker.io
+  repository: nginxinc/nginx-unprivileged
+  tag: "1.27-alpine"
+deployment:
+  kind: StatefulSet
+  replicas: 3
+  podManagementPolicy: Parallel
+  # Delete: uninstall (StatefulSet deleted) also removes the PVCs, so scenario i can assert "nothing left".
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Delete
+    whenScaled: Delete
+  ports:
+    - {name: http, containerPort: 8080}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 64Mi # default StorageClass of kind/k3d (local-path)
+  volumeMounts:
+    - name: data
+      mountPath: /data
+# Client Service; the chart also renders the governing headless Service e2e-sts-headless.
+service:
+  enabled: true
+  ports:
+    - {name: http, port: 80, targetPort: http}
+# One pod per node and per zone (3 workers, 3 zone labels set by e2e.sh).
+podAntiAffinityPreset:
+  type: hard
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: [configmaps]
+      verbs: [get, list]
+# Only namespace debug-tools may connect (scenario d tests enforcement from another namespace).
+networkPolicy:
+  enabled: true
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: debug-tools
+      ports:
+        - port: 8080
+          protocol: TCP

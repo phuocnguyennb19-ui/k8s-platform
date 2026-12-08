@@ -1,0 +1,151 @@
+{
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+        "annotations": {
+            "deployment.kubernetes.io/revision": "1",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/component\":\"worker-bg\",\"app.kubernetes.io/instance\":\"worker\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"worker\",\"app.kubernetes.io/version\":\"6.9.2\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"worker-bg\",\"namespace\":\"kp-test\"},\"spec\":{\"replicas\":1,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/component\":\"worker-bg\",\"app.kubernetes.io/instance\":\"worker\",\"app.kubernetes.io/name\":\"worker\"}},\"template\":{\"metadata\":{\"annotations\":{\"checksum/config\":\"440f50db7d4e81379e35b2a27f9d239f282226f86251afe8c2ce746cad849a4d\"},\"labels\":{\"app.kubernetes.io/component\":\"worker-bg\",\"app.kubernetes.io/instance\":\"worker\",\"app.kubernetes.io/name\":\"worker\"}},\"spec\":{\"automountServiceAccountToken\":false,\"containers\":[{\"command\":[\"./podinfo\",\"--port=9899\"],\"env\":[{\"name\":\"QUEUE_SIZE\",\"value\":\"2500000\"}],\"envFrom\":[{\"configMapRef\":{\"name\":\"worker\"}}],\"image\":\"ghcr.io/stefanprodan/podinfo:6.9.2\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"app\",\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true}}],\"securityContext\":{\"fsGroup\":10001,\"runAsGroup\":10001,\"runAsNonRoot\":true,\"runAsUser\":10001,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"worker\",\"topologySpreadConstraints\":[{\"labelSelector\":{\"matchLabels\":{\"app.kubernetes.io/component\":\"worker-bg\",\"app.kubernetes.io/instance\":\"worker\",\"app.kubernetes.io/name\":\"worker\"}},\"maxSkew\":1,\"topologyKey\":\"topology.kubernetes.io/zone\",\"whenUnsatisfiable\":\"ScheduleAnyway\"}]}}}}\n",
+            "meta.helm.sh/release-name": "worker",
+            "meta.helm.sh/release-namespace": "kp-test"
+        },
+        "creationTimestamp": "2026-12-01T06:16:56Z",
+        "generation": 2,
+        "labels": {
+            "app.kubernetes.io/component": "worker-bg",
+            "app.kubernetes.io/instance": "worker",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "worker",
+            "app.kubernetes.io/version": "6.9.2",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "worker-bg",
+        "namespace": "kp-test",
+        "resourceVersion": "2428",
+        "uid": "d5f581be-65a9-4b6a-958f-4874fe2e8ef5"
+    },
+    "spec": {
+        "progressDeadlineSeconds": 600,
+        "replicas": 1,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/component": "worker-bg",
+                "app.kubernetes.io/instance": "worker",
+                "app.kubernetes.io/name": "worker"
+            }
+        },
+        "strategy": {
+            "rollingUpdate": {
+                "maxSurge": "25%",
+                "maxUnavailable": "25%"
+            },
+            "type": "RollingUpdate"
+        },
+        "template": {
+            "metadata": {
+                "annotations": {
+                    "checksum/config": "440f50db7d4e81379e35b2a27f9d239f282226f86251afe8c2ce746cad849a4d"
+                },
+                "creationTimestamp": null,
+                "labels": {
+                    "app.kubernetes.io/component": "worker-bg",
+                    "app.kubernetes.io/instance": "worker",
+                    "app.kubernetes.io/name": "worker"
+                }
+            },
+            "spec": {
+                "automountServiceAccountToken": false,
+                "containers": [
+                    {
+                        "command": [
+                            "./podinfo",
+                            "--port=9899"
+                        ],
+                        "env": [
+                            {
+                                "name": "QUEUE_SIZE",
+                                "value": "2500000"
+                            }
+                        ],
+                        "envFrom": [
+                            {
+                                "configMapRef": {
+                                    "name": "worker"
+                                }
+                            }
+                        ],
+                        "image": "ghcr.io/stefanprodan/podinfo:6.9.2",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "app",
+                        "resources": {},
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File"
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "fsGroup": 10001,
+                    "runAsGroup": 10001,
+                    "runAsNonRoot": true,
+                    "runAsUser": 10001,
+                    "seccompProfile": {
+                        "type": "RuntimeDefault"
+                    }
+                },
+                "serviceAccount": "worker",
+                "serviceAccountName": "worker",
+                "terminationGracePeriodSeconds": 30,
+                "topologySpreadConstraints": [
+                    {
+                        "labelSelector": {
+                            "matchLabels": {
+                                "app.kubernetes.io/component": "worker-bg",
+                                "app.kubernetes.io/instance": "worker",
+                                "app.kubernetes.io/name": "worker"
+                            }
+                        },
+                        "maxSkew": 1,
+                        "topologyKey": "topology.kubernetes.io/zone",
+                        "whenUnsatisfiable": "ScheduleAnyway"
+                    }
+                ]
+            }
+        }
+    },
+    "status": {
+        "availableReplicas": 1,
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-01T06:16:57Z",
+                "lastUpdateTime": "2026-12-01T06:16:57Z",
+                "message": "Deployment has minimum availability.",
+                "reason": "MinimumReplicasAvailable",
+                "status": "True",
+                "type": "Available"
+            },
+            {
+                "lastTransitionTime": "2026-12-01T06:16:56Z",
+                "lastUpdateTime": "2026-12-01T06:16:57Z",
+                "message": "ReplicaSet \"worker-bg-6d9d966b4f\" has successfully progressed.",
+                "reason": "NewReplicaSetAvailable",
+                "status": "True",
+                "type": "Progressing"
+            }
+        ],
+        "observedGeneration": 1,
+        "readyReplicas": 1,
+        "replicas": 1,
+        "updatedReplicas": 1
+    }
+}

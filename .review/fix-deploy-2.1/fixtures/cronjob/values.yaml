@@ -1,0 +1,15 @@
+# cronjob: one CronJob, no long-running workload.
+namespaceOverride: kp-test
+image:
+  repository: busybox
+  tag: "1.37.0"
+deployment:
+  enabled: false
+cronJobs:
+  tick:
+    schedule: "*/10 * * * *"
+    command: ["sh", "-c", "date"]
+configMap:
+  enabled: true
+  data:
+    INTERVAL: 600

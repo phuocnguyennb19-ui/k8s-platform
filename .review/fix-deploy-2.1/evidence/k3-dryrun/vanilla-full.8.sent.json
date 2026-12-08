@@ -1,0 +1,37 @@
+{
+ "apiVersion": "autoscaling/v2",
+ "kind": "HorizontalPodAutoscaler",
+ "metadata": {
+  "name": "vanilla-full",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/component": "main",
+   "app.kubernetes.io/instance": "vanilla-full",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "vanilla-full",
+   "app.kubernetes.io/version": "6.9.2",
+   "helm.sh/chart": "universal-app-2.1.0"
+  }
+ },
+ "spec": {
+  "scaleTargetRef": {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "vanilla-full"
+  },
+  "minReplicas": 2,
+  "maxReplicas": 3,
+  "metrics": [
+   {
+    "resource": {
+     "name": "cpu",
+     "target": {
+      "averageUtilization": 80,
+      "type": "Utilization"
+     }
+    },
+    "type": "Resource"
+   }
+  ]
+ }
+}

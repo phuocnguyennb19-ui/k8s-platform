@@ -1,0 +1,1815 @@
+.
+├── CODEOWNERS
+├── README.md
+├── VERSION
+├── charts
+│   └── universal-app
+│       ├── Chart.yaml
+│       ├── README.md
+│       ├── examples
+│       │   ├── 01-default.yaml
+│       │   ├── 02-web-ingress.yaml
+│       │   ├── 03-config-secret.yaml
+│       │   ├── 04-hpa-pdb.yaml
+│       │   ├── 05-worker.yaml
+│       │   ├── 06-cronjobs.yaml
+│       │   ├── 07-jobs.yaml
+│       │   ├── 08-persistence.yaml
+│       │   ├── 09-init-sidecars.yaml
+│       │   ├── 10-platform-eks.yaml
+│       │   ├── 11-platform-k3s.yaml
+│       │   ├── 12-statefulset.yaml
+│       │   ├── 13-daemonset.yaml
+│       │   ├── 14-httproute.yaml
+│       │   ├── 15-container-options.yaml
+│       │   ├── 16-production.yaml
+│       │   └── 17-workload-isolation.yaml
+│       ├── templates
+│       │   ├── _helpers.tpl
+│       │   ├── configmap.yaml
+│       │   ├── cronjob.yaml
+│       │   ├── deployment.yaml
+│       │   ├── extra-objects.yaml
+│       │   ├── hpa.yaml
+│       │   ├── httproute.yaml
+│       │   ├── ingress.yaml
+│       │   ├── job.yaml
+│       │   ├── networkpolicy.yaml
+│       │   ├── pdb.yaml
+│       │   ├── pvc.yaml
+│       │   ├── secret.yaml
+│       │   ├── service.yaml
+│       │   ├── serviceaccount.yaml
+│       │   ├── servicemonitor.yaml
+│       │   └── worker.yaml
+│       ├── tests
+│       │   └── validate.sh
+│       ├── values.schema.json
+│       └── values.yaml
+├── ci
+│   ├── k8s-deploy.gitlab-ci.yml
+│   ├── templates
+│   │   ├── chart-release.yml
+│   │   ├── deploy-helmfile.yml
+│   │   ├── security-scan.yml
+│   │   └── validate.yml
+│   └── yamllint.yaml
+├── clusters
+│   ├── dev
+│   │   ├── config.yaml
+│   │   └── infra
+│   │       ├── _shared
+│   │       │   └── repositories.yaml
+│   │       ├── cert-manager
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── external-dns
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml.gotmpl
+│   │       ├── external-secrets
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── ingress-nginx
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── kube-prometheus-stack
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       └── namespaces
+│   │           └── values.yaml
+│   ├── prod
+│   │   ├── config.yaml
+│   │   └── infra
+│   │       ├── _shared
+│   │       │   └── repositories.yaml
+│   │       ├── cert-manager
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── external-dns
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml.gotmpl
+│   │       ├── external-secrets
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── ingress-nginx
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       ├── kube-prometheus-stack
+│   │       │   ├── release.yaml
+│   │       │   └── values.yaml
+│   │       └── namespaces
+│   │           └── values.yaml
+│   └── staging
+│       ├── config.yaml
+│       └── infra
+│           ├── _shared
+│           │   └── repositories.yaml
+│           ├── cert-manager
+│           │   ├── release.yaml
+│           │   └── values.yaml
+│           ├── external-dns
+│           │   ├── release.yaml
+│           │   └── values.yaml.gotmpl
+│           ├── external-secrets
+│           │   ├── release.yaml
+│           │   └── values.yaml
+│           ├── ingress-nginx
+│           │   ├── release.yaml
+│           │   └── values.yaml
+│           ├── kube-prometheus-stack
+│           │   ├── release.yaml
+│           │   └── values.yaml
+│           └── namespaces
+│               └── values.yaml
+├── docs
+│   ├── ARCHITECTURE.md
+│   ├── AUDIT-2026-11-25-REMEDIATION-WAVE-1.md
+│   ├── AUDIT-2026-11-25.md
+│   ├── CHART.md
+│   ├── DECISIONS.md
+│   ├── MIGRATION.md
+│   ├── PLACEHOLDERS.md
+│   ├── PLATFORM.md
+│   ├── evidence
+│   │   └── audit-2026-11-25
+│   │       ├── backup-manifest.txt
+│   │       ├── ci-01-diff.patch
+│   │       ├── ci-02-shellcheck-before-after.txt
+│   │       ├── ci-08-placeholder-tests.txt
+│   │       ├── final-git-status.txt
+│   │       ├── initial-git-status.txt
+│   │       ├── initial-inventory.txt
+│   │       ├── n8-codeowners-review.txt
+│   │       ├── tools
+│   │       │   ├── check_audit_md.py
+│   │       │   ├── codeowners_sim.py
+│   │       │   └── gen_audit_md.py
+│   │       ├── validation-summary.md
+│   │       └── wave1-source.diff
+│   ├── phase-3
+│   │   ├── PHASE-3-ARCHITECTURE-REVIEW.md
+│   │   ├── PHASE-3-MIGRATION-PLAN.md
+│   │   ├── PHASE-3-PROVIDER-COMPATIBILITY.md
+│   │   ├── PHASE-3-R1-R5-REMEDIATION.md
+│   │   ├── PHASE-3-RBAC-MATRIX.md
+│   │   └── PHASE-3-TEST-PLAN.md
+│   ├── phase-3.1
+│   │   ├── PHASE-3.1-BOOTSTRAP-SECURITY.md
+│   │   ├── PHASE-3.1-CEL-VALIDATION.md
+│   │   ├── PHASE-3.1-CONTROLLER-IDENTITY-REVIEW.md
+│   │   ├── PHASE-3.1-DECISION-RECOMMENDATIONS.md
+│   │   ├── PHASE-3.1-DESIGN-VERIFICATION.md
+│   │   ├── PHASE-3.1-STAGE-0-4-APPROVAL.md
+│   │   └── drafts
+│   │       ├── harness
+│   │       │   ├── gen_policies.py
+│   │       │   ├── harness-result-2026-11-23.md
+│   │       │   └── harness.py
+│   │       └── policies
+│   │           ├── kp-cabundle-only-harness.yaml
+│   │           ├── kp-cabundle-only.yaml
+│   │           ├── kp-certmanager-solver-guard.yaml
+│   │           ├── kp-crd-guard-harness.yaml
+│   │           ├── kp-crd-guard.yaml
+│   │           ├── kp-namespace-guard-harness.yaml
+│   │           ├── kp-namespace-guard.yaml
+│   │           ├── kp-operator-cr-guard.yaml
+│   │           ├── kp-pod-security-infra-harness.yaml
+│   │           ├── kp-pod-security-infra.yaml
+│   │           ├── kp-rbac-content.yaml
+│   │           ├── kp-system-namespace-guard.yaml
+│   │           ├── kp-workload-identity.yaml
+│   │           └── workload-map.yaml
+│   ├── phase-3.2
+│   │   ├── API-SERVER-VALIDATION-PLAN.md
+│   │   ├── BOOTSTRAP-RECOVERY-VALIDATION.md
+│   │   ├── CONTROL-VALIDATION.md
+│   │   ├── DISPOSABLE-RUNTIME-RESULTS.md
+│   │   ├── ESO-CRD-OWNERSHIP.md
+│   │   ├── FINAL-SECURITY-REGRESSION.md
+│   │   ├── PHASE-3.2-BASELINE.md
+│   │   ├── PHASE-3.2-FINAL-REPORT.md
+│   │   ├── PROMETHEUS-OPERATOR-GUARD.md
+│   │   ├── REGRESSION-FIXTURES.md
+│   │   └── RENDER-AND-STATIC-VALIDATION.md
+│   └── phase-3.3
+│       ├── CONNECTIVITY-TEST-PLAN.md
+│       ├── CONNECTIVITY-TEST-RESULTS.md
+│       ├── PART-2A-BOOTSTRAP-PREFLIGHT.md
+│       ├── PART-2A-REMEDIATION-PREFLIGHT.md
+│       ├── PHASE-3.3-FINAL-REPORT.md
+│       ├── RUNTIME-PREREQUISITE-CHECK.md
+│       └── evidence
+│           ├── fnet1-step1-readonly.log
+│           ├── fnet1-step2-pods.log
+│           ├── fnet1-step2-restart.log
+│           ├── net-00-blocked-diagnosis.log
+│           ├── net-00-dryrun.log
+│           ├── net-00-setup.log
+│           ├── net-01-04a-baseline.log
+│           ├── net-04-netpol.log
+│           ├── net-05-inventory.log
+│           ├── part2a
+│           │   ├── 00-preflight-identity.log
+│           │   ├── 10-render.stderr
+│           │   ├── 11-object-list.txt
+│           │   ├── 20-helmfile-diff.stderr
+│           │   ├── 20-helmfile-diff.txt
+│           │   ├── 22-kubectl-diff.txt
+│           │   ├── 22-kubectl-diff.v8.log
+│           │   ├── 30-rbac-summary.txt
+│           │   ├── 40-minikube-rbac-analysis.log
+│           │   ├── 50-ram-after.log
+│           │   ├── 60-kyverno-f2a1
+│           │   │   ├── deploy.yaml
+│           │   │   ├── rb.yaml
+│           │   │   ├── result.log
+│           │   │   ├── secret.yaml
+│           │   │   ├── user.yaml
+│           │   │   └── values.yaml
+│           │   └── rendered
+│           │       ├── 10-render-platform-rbac.yaml
+│           │       └── 21-cluster-and-kube-system.yaml
+│           └── part2a-remediation
+│               ├── 10-selectors.txt
+│               ├── 20-identity.log
+│               ├── 21-platform-rbac-dryrun-input.yaml
+│               ├── 21-platform-vap-dryrun-input.yaml
+│               ├── 22-platform-rbac-kubectl-diff.txt
+│               ├── 22-platform-rbac-kubectl-diff.v8.log
+│               ├── 22-platform-vap-kubectl-diff.txt
+│               ├── 22-platform-vap-kubectl-diff.v8.log
+│               ├── 23-helmfile-diff-bootstrap-policy.stderr
+│               ├── 23-helmfile-diff-bootstrap-policy.txt
+│               ├── 23-helmfile-diff-bootstrap.stderr
+│               ├── 23-helmfile-diff-bootstrap.txt
+│               ├── 24-post-check.log
+│               ├── 30-source.diff
+│               ├── 40-review-bypass-trials
+│               │   ├── X1-sa-secret-read.yaml
+│               │   ├── X2-aggregation.yaml
+│               │   ├── X3-clusterrole-content.yaml
+│               │   ├── X4-mwc.yaml
+│               │   ├── X5-ks-lease-role.yaml
+│               │   ├── X6-externalip.yaml
+│               │   ├── X7-psa-only-fields.yaml
+│               │   ├── X8-prometheus-cr.yaml
+│               │   └── X9-vwc-disable.yaml
+│               ├── baseline
+│               │   ├── files
+│               │   │   ├── k8s-cluster-infra
+│               │   │   │   ├── README.md
+│               │   │   │   ├── helmfile.yaml.gotmpl
+│               │   │   │   └── rbac
+│               │   │   │       ├── dev.yaml
+│               │   │   │       ├── platform-rbac.yaml.gotmpl
+│               │   │   │       ├── prod.yaml
+│               │   │   │       └── staging.yaml
+│               │   │   └── k8s-platform
+│               │   │       └── scripts
+│               │   │           ├── helmfile-deploy.sh
+│               │   │           └── validate-repo.sh
+│               │   └── files.sha256
+│               ├── rendered
+│               │   ├── after
+│               │   │   ├── dev
+│               │   │   │   ├── cert-manager
+│               │   │   │   │   └── cert-manager
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── cainjector-deployment.yaml
+│               │   │   │   │           ├── cainjector-rbac.yaml
+│               │   │   │   │           ├── cainjector-service.yaml
+│               │   │   │   │           ├── cainjector-serviceaccount.yaml
+│               │   │   │   │           ├── crd-acme.cert-manager.io_challenges.yaml
+│               │   │   │   │           ├── crd-acme.cert-manager.io_orders.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_certificaterequests.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_certificates.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_clusterissuers.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_issuers.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── rbac.yaml
+│               │   │   │   │           ├── service.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           ├── servicemonitor.yaml
+│               │   │   │   │           ├── startupapicheck-job.yaml
+│               │   │   │   │           ├── startupapicheck-rbac.yaml
+│               │   │   │   │           ├── startupapicheck-serviceaccount.yaml
+│               │   │   │   │           ├── webhook-deployment.yaml
+│               │   │   │   │           ├── webhook-mutating-webhook.yaml
+│               │   │   │   │           ├── webhook-rbac.yaml
+│               │   │   │   │           ├── webhook-service.yaml
+│               │   │   │   │           ├── webhook-serviceaccount.yaml
+│               │   │   │   │           └── webhook-validating-webhook.yaml
+│               │   │   │   ├── external-dns
+│               │   │   │   │   └── external-dns
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── clusterrole.yaml
+│               │   │   │   │           ├── clusterrolebinding.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── service.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           └── servicemonitor.yaml
+│               │   │   │   ├── external-secrets
+│               │   │   │   │   └── external-secrets
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── cert-controller-deployment.yaml
+│               │   │   │   │           ├── cert-controller-rbac.yaml
+│               │   │   │   │           ├── cert-controller-serviceaccount.yaml
+│               │   │   │   │           ├── crds
+│               │   │   │   │           │   ├── acraccesstoken.yaml
+│               │   │   │   │           │   ├── beyondtrustworkloadcredentialsdynamicsecret.yaml
+│               │   │   │   │           │   ├── cloudsmithaccesstoken.yaml
+│               │   │   │   │           │   ├── clusterexternalsecret.yaml
+│               │   │   │   │           │   ├── clustergenerator.yaml
+│               │   │   │   │           │   ├── clusterpushsecret.yaml
+│               │   │   │   │           │   ├── clustersecretstore.yaml
+│               │   │   │   │           │   ├── ecrauthorizationtoken.yaml
+│               │   │   │   │           │   ├── externalsecret.yaml
+│               │   │   │   │           │   ├── fake.yaml
+│               │   │   │   │           │   ├── gcraccesstoken.yaml
+│               │   │   │   │           │   ├── generatorstate.yaml
+│               │   │   │   │           │   ├── githubaccesstoken.yaml
+│               │   │   │   │           │   ├── gitlabdeploytoken.yaml
+│               │   │   │   │           │   ├── grafana.yaml
+│               │   │   │   │           │   ├── mfa.yaml
+│               │   │   │   │           │   ├── password.yaml
+│               │   │   │   │           │   ├── pushsecret.yaml
+│               │   │   │   │           │   ├── quayaccesstoken.yaml
+│               │   │   │   │           │   ├── secretstore.yaml
+│               │   │   │   │           │   ├── sshkey.yaml
+│               │   │   │   │           │   ├── stssessiontoken.yaml
+│               │   │   │   │           │   ├── uuid.yaml
+│               │   │   │   │           │   ├── vaultdynamicsecret.yaml
+│               │   │   │   │           │   └── webhook.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── rbac.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           ├── validatingwebhook.yaml
+│               │   │   │   │           ├── webhook-deployment.yaml
+│               │   │   │   │           ├── webhook-secret.yaml
+│               │   │   │   │           ├── webhook-service.yaml
+│               │   │   │   │           └── webhook-serviceaccount.yaml
+│               │   │   │   ├── ingress-nginx
+│               │   │   │   │   └── ingress-nginx
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── admission-webhooks
+│               │   │   │   │           │   ├── job-patch
+│               │   │   │   │           │   │   ├── clusterrole.yaml
+│               │   │   │   │           │   │   ├── clusterrolebinding.yaml
+│               │   │   │   │           │   │   ├── job-createSecret.yaml
+│               │   │   │   │           │   │   ├── job-patchWebhook.yaml
+│               │   │   │   │           │   │   ├── role.yaml
+│               │   │   │   │           │   │   ├── rolebinding.yaml
+│               │   │   │   │           │   │   └── serviceaccount.yaml
+│               │   │   │   │           │   └── validating-webhook.yaml
+│               │   │   │   │           ├── clusterrole.yaml
+│               │   │   │   │           ├── clusterrolebinding.yaml
+│               │   │   │   │           ├── controller-configmap.yaml
+│               │   │   │   │           ├── controller-deployment.yaml
+│               │   │   │   │           ├── controller-ingressclass.yaml
+│               │   │   │   │           ├── controller-poddisruptionbudget.yaml
+│               │   │   │   │           ├── controller-role.yaml
+│               │   │   │   │           ├── controller-rolebinding.yaml
+│               │   │   │   │           ├── controller-service-metrics.yaml
+│               │   │   │   │           ├── controller-service-webhook.yaml
+│               │   │   │   │           ├── controller-service.yaml
+│               │   │   │   │           ├── controller-serviceaccount.yaml
+│               │   │   │   │           └── controller-servicemonitor.yaml
+│               │   │   │   ├── kube-prometheus-stack
+│               │   │   │   │   └── kube-prometheus-stack
+│               │   │   │   │       ├── charts
+│               │   │   │   │       │   ├── grafana
+│               │   │   │   │       │   │   └── templates
+│               │   │   │   │       │   │       ├── clusterrole.yaml
+│               │   │   │   │       │   │       ├── clusterrolebinding.yaml
+│               │   │   │   │       │   │       ├── configmap-dashboard-provider.yaml
+│               │   │   │   │       │   │       ├── configmap.yaml
+│               │   │   │   │       │   │       ├── deployment.yaml
+│               │   │   │   │       │   │       ├── service.yaml
+│               │   │   │   │       │   │       ├── serviceaccount.yaml
+│               │   │   │   │       │   │       ├── servicemonitor.yaml
+│               │   │   │   │       │   │       └── tests
+│               │   │   │   │       │   │           ├── test-configmap.yaml
+│               │   │   │   │       │   │           ├── test-serviceaccount.yaml
+│               │   │   │   │       │   │           └── test.yaml
+│               │   │   │   │       │   ├── kube-state-metrics
+│               │   │   │   │       │   │   └── templates
+│               │   │   │   │       │   │       ├── clusterrolebinding.yaml
+│               │   │   │   │       │   │       ├── deployment.yaml
+│               │   │   │   │       │   │       ├── role.yaml
+│               │   │   │   │       │   │       ├── service.yaml
+│               │   │   │   │       │   │       ├── serviceaccount.yaml
+│               │   │   │   │       │   │       └── servicemonitor.yaml
+│               │   │   │   │       │   └── prometheus-node-exporter
+│               │   │   │   │       │       └── templates
+│               │   │   │   │       │           ├── daemonset.yaml
+│               │   │   │   │       │           ├── service.yaml
+│               │   │   │   │       │           ├── serviceaccount.yaml
+│               │   │   │   │       │           └── servicemonitor.yaml
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── alertmanager
+│               │   │   │   │           │   ├── alertmanager.yaml
+│               │   │   │   │           │   ├── secret.yaml
+│               │   │   │   │           │   ├── service.yaml
+│               │   │   │   │           │   ├── serviceaccount.yaml
+│               │   │   │   │           │   └── servicemonitor.yaml
+│               │   │   │   │           ├── exporters
+│               │   │   │   │           │   ├── core-dns
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-api-server
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-controller-manager
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-etcd
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-proxy
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-scheduler
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   └── kubelet
+│               │   │   │   │           │       └── servicemonitor.yaml
+│               │   │   │   │           ├── grafana
+│               │   │   │   │           │   ├── configmaps-datasources.yaml
+│               │   │   │   │           │   └── dashboards-1.14
+│               │   │   │   │           │       ├── alertmanager-overview.yaml
+│               │   │   │   │           │       ├── apiserver.yaml
+│               │   │   │   │           │       ├── cluster-total.yaml
+│               │   │   │   │           │       ├── controller-manager.yaml
+│               │   │   │   │           │       ├── etcd.yaml
+│               │   │   │   │           │       ├── grafana-overview.yaml
+│               │   │   │   │           │       ├── k8s-coredns.yaml
+│               │   │   │   │           │       ├── k8s-resources-cluster.yaml
+│               │   │   │   │           │       ├── k8s-resources-multicluster.yaml
+│               │   │   │   │           │       ├── k8s-resources-namespace.yaml
+│               │   │   │   │           │       ├── k8s-resources-node.yaml
+│               │   │   │   │           │       ├── k8s-resources-nodes-overview.yaml
+│               │   │   │   │           │       ├── k8s-resources-pod.yaml
+│               │   │   │   │           │       ├── k8s-resources-workload.yaml
+│               │   │   │   │           │       ├── k8s-resources-workloads-namespace.yaml
+│               │   │   │   │           │       ├── kubelet.yaml
+│               │   │   │   │           │       ├── namespace-by-pod.yaml
+│               │   │   │   │           │       ├── namespace-by-workload.yaml
+│               │   │   │   │           │       ├── node-cluster-rsrc-use.yaml
+│               │   │   │   │           │       ├── node-rsrc-use.yaml
+│               │   │   │   │           │       ├── nodes-aix.yaml
+│               │   │   │   │           │       ├── nodes-darwin.yaml
+│               │   │   │   │           │       ├── nodes.yaml
+│               │   │   │   │           │       ├── persistentvolumesusage.yaml
+│               │   │   │   │           │       ├── pod-total.yaml
+│               │   │   │   │           │       ├── prometheus.yaml
+│               │   │   │   │           │       ├── proxy.yaml
+│               │   │   │   │           │       ├── scheduler.yaml
+│               │   │   │   │           │       └── workload-total.yaml
+│               │   │   │   │           ├── prometheus
+│               │   │   │   │           │   ├── clusterrole.yaml
+│               │   │   │   │           │   ├── clusterrolebinding.yaml
+│               │   │   │   │           │   ├── prometheus.yaml
+│               │   │   │   │           │   ├── rules-1.14
+│               │   │   │   │           │   │   ├── alertmanager.rules.yaml
+│               │   │   │   │           │   │   ├── config-reloaders.yaml
+│               │   │   │   │           │   │   ├── etcd.yaml
+│               │   │   │   │           │   │   ├── general.rules.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_cpu_usage_seconds_total.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_cache.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_rss.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_swap.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_working_set_bytes.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_resource.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.pod_owner.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-availability.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-burnrate.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-histogram.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-slos.yaml
+│               │   │   │   │           │   │   ├── kube-prometheus-general.rules.yaml
+│               │   │   │   │           │   │   ├── kube-prometheus-node-recording.rules.yaml
+│               │   │   │   │           │   │   ├── kube-scheduler.rules.yaml
+│               │   │   │   │           │   │   ├── kube-state-metrics.yaml
+│               │   │   │   │           │   │   ├── kubelet.rules.yaml
+│               │   │   │   │           │   │   ├── kubernetes-apps.yaml
+│               │   │   │   │           │   │   ├── kubernetes-resources.yaml
+│               │   │   │   │           │   │   ├── kubernetes-storage.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-apiserver.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-controller-manager.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-kube-proxy.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-kubelet.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-scheduler.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system.yaml
+│               │   │   │   │           │   │   ├── node-exporter.rules.yaml
+│               │   │   │   │           │   │   ├── node-exporter.yaml
+│               │   │   │   │           │   │   ├── node-network.yaml
+│               │   │   │   │           │   │   ├── node.rules.yaml
+│               │   │   │   │           │   │   ├── prometheus-operator.yaml
+│               │   │   │   │           │   │   └── prometheus.yaml
+│               │   │   │   │           │   ├── service.yaml
+│               │   │   │   │           │   ├── serviceaccount-token-secret.yaml
+│               │   │   │   │           │   ├── serviceaccount.yaml
+│               │   │   │   │           │   └── servicemonitor.yaml
+│               │   │   │   │           └── prometheus-operator
+│               │   │   │   │               ├── admission-webhooks
+│               │   │   │   │               │   ├── job-patch
+│               │   │   │   │               │   │   ├── clusterrole.yaml
+│               │   │   │   │               │   │   ├── clusterrolebinding.yaml
+│               │   │   │   │               │   │   ├── job-createSecret.yaml
+│               │   │   │   │               │   │   ├── job-patchWebhook.yaml
+│               │   │   │   │               │   │   ├── role.yaml
+│               │   │   │   │               │   │   ├── rolebinding.yaml
+│               │   │   │   │               │   │   └── serviceaccount.yaml
+│               │   │   │   │               │   ├── mutatingWebhookConfiguration.yaml
+│               │   │   │   │               │   └── validatingWebhookConfiguration.yaml
+│               │   │   │   │               ├── clusterrole.yaml
+│               │   │   │   │               ├── clusterrolebinding.yaml
+│               │   │   │   │               ├── deployment.yaml
+│               │   │   │   │               ├── service.yaml
+│               │   │   │   │               ├── serviceaccount.yaml
+│               │   │   │   │               └── servicemonitor.yaml
+│               │   │   │   ├── namespaces-infra
+│               │   │   │   │   └── universal-app
+│               │   │   │   │       └── templates
+│               │   │   │   │           └── extra-objects.yaml
+│               │   │   │   ├── platform-rbac
+│               │   │   │   │   └── universal-app
+│               │   │   │   │       └── templates
+│               │   │   │   │           └── extra-objects.yaml
+│               │   │   │   └── platform-vap
+│               │   │   │       └── universal-app
+│               │   │   │           └── templates
+│               │   │   │               └── extra-objects.yaml
+│               │   │   ├── dev.stderr
+│               │   │   ├── staging
+│               │   │   │   ├── cert-manager
+│               │   │   │   │   └── cert-manager
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── cainjector-deployment.yaml
+│               │   │   │   │           ├── cainjector-rbac.yaml
+│               │   │   │   │           ├── cainjector-service.yaml
+│               │   │   │   │           ├── cainjector-serviceaccount.yaml
+│               │   │   │   │           ├── crd-acme.cert-manager.io_challenges.yaml
+│               │   │   │   │           ├── crd-acme.cert-manager.io_orders.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_certificaterequests.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_certificates.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_clusterissuers.yaml
+│               │   │   │   │           ├── crd-cert-manager.io_issuers.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── rbac.yaml
+│               │   │   │   │           ├── service.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           ├── servicemonitor.yaml
+│               │   │   │   │           ├── startupapicheck-job.yaml
+│               │   │   │   │           ├── startupapicheck-rbac.yaml
+│               │   │   │   │           ├── startupapicheck-serviceaccount.yaml
+│               │   │   │   │           ├── webhook-deployment.yaml
+│               │   │   │   │           ├── webhook-mutating-webhook.yaml
+│               │   │   │   │           ├── webhook-rbac.yaml
+│               │   │   │   │           ├── webhook-service.yaml
+│               │   │   │   │           ├── webhook-serviceaccount.yaml
+│               │   │   │   │           └── webhook-validating-webhook.yaml
+│               │   │   │   ├── external-dns
+│               │   │   │   │   └── external-dns
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── clusterrole.yaml
+│               │   │   │   │           ├── clusterrolebinding.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── service.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           └── servicemonitor.yaml
+│               │   │   │   ├── external-secrets
+│               │   │   │   │   └── external-secrets
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── cert-controller-deployment.yaml
+│               │   │   │   │           ├── cert-controller-rbac.yaml
+│               │   │   │   │           ├── cert-controller-serviceaccount.yaml
+│               │   │   │   │           ├── crds
+│               │   │   │   │           │   ├── acraccesstoken.yaml
+│               │   │   │   │           │   ├── beyondtrustworkloadcredentialsdynamicsecret.yaml
+│               │   │   │   │           │   ├── cloudsmithaccesstoken.yaml
+│               │   │   │   │           │   ├── clusterexternalsecret.yaml
+│               │   │   │   │           │   ├── clustergenerator.yaml
+│               │   │   │   │           │   ├── clusterpushsecret.yaml
+│               │   │   │   │           │   ├── clustersecretstore.yaml
+│               │   │   │   │           │   ├── ecrauthorizationtoken.yaml
+│               │   │   │   │           │   ├── externalsecret.yaml
+│               │   │   │   │           │   ├── fake.yaml
+│               │   │   │   │           │   ├── gcraccesstoken.yaml
+│               │   │   │   │           │   ├── generatorstate.yaml
+│               │   │   │   │           │   ├── githubaccesstoken.yaml
+│               │   │   │   │           │   ├── gitlabdeploytoken.yaml
+│               │   │   │   │           │   ├── grafana.yaml
+│               │   │   │   │           │   ├── mfa.yaml
+│               │   │   │   │           │   ├── password.yaml
+│               │   │   │   │           │   ├── pushsecret.yaml
+│               │   │   │   │           │   ├── quayaccesstoken.yaml
+│               │   │   │   │           │   ├── secretstore.yaml
+│               │   │   │   │           │   ├── sshkey.yaml
+│               │   │   │   │           │   ├── stssessiontoken.yaml
+│               │   │   │   │           │   ├── uuid.yaml
+│               │   │   │   │           │   ├── vaultdynamicsecret.yaml
+│               │   │   │   │           │   └── webhook.yaml
+│               │   │   │   │           ├── deployment.yaml
+│               │   │   │   │           ├── rbac.yaml
+│               │   │   │   │           ├── serviceaccount.yaml
+│               │   │   │   │           ├── validatingwebhook.yaml
+│               │   │   │   │           ├── webhook-deployment.yaml
+│               │   │   │   │           ├── webhook-secret.yaml
+│               │   │   │   │           ├── webhook-service.yaml
+│               │   │   │   │           └── webhook-serviceaccount.yaml
+│               │   │   │   ├── ingress-nginx
+│               │   │   │   │   └── ingress-nginx
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── admission-webhooks
+│               │   │   │   │           │   ├── job-patch
+│               │   │   │   │           │   │   ├── clusterrole.yaml
+│               │   │   │   │           │   │   ├── clusterrolebinding.yaml
+│               │   │   │   │           │   │   ├── job-createSecret.yaml
+│               │   │   │   │           │   │   ├── job-patchWebhook.yaml
+│               │   │   │   │           │   │   ├── role.yaml
+│               │   │   │   │           │   │   ├── rolebinding.yaml
+│               │   │   │   │           │   │   └── serviceaccount.yaml
+│               │   │   │   │           │   └── validating-webhook.yaml
+│               │   │   │   │           ├── clusterrole.yaml
+│               │   │   │   │           ├── clusterrolebinding.yaml
+│               │   │   │   │           ├── controller-configmap.yaml
+│               │   │   │   │           ├── controller-deployment.yaml
+│               │   │   │   │           ├── controller-ingressclass.yaml
+│               │   │   │   │           ├── controller-poddisruptionbudget.yaml
+│               │   │   │   │           ├── controller-role.yaml
+│               │   │   │   │           ├── controller-rolebinding.yaml
+│               │   │   │   │           ├── controller-service-metrics.yaml
+│               │   │   │   │           ├── controller-service-webhook.yaml
+│               │   │   │   │           ├── controller-service.yaml
+│               │   │   │   │           ├── controller-serviceaccount.yaml
+│               │   │   │   │           └── controller-servicemonitor.yaml
+│               │   │   │   ├── kube-prometheus-stack
+│               │   │   │   │   └── kube-prometheus-stack
+│               │   │   │   │       ├── charts
+│               │   │   │   │       │   ├── grafana
+│               │   │   │   │       │   │   └── templates
+│               │   │   │   │       │   │       ├── clusterrole.yaml
+│               │   │   │   │       │   │       ├── clusterrolebinding.yaml
+│               │   │   │   │       │   │       ├── configmap-dashboard-provider.yaml
+│               │   │   │   │       │   │       ├── configmap.yaml
+│               │   │   │   │       │   │       ├── deployment.yaml
+│               │   │   │   │       │   │       ├── service.yaml
+│               │   │   │   │       │   │       ├── serviceaccount.yaml
+│               │   │   │   │       │   │       ├── servicemonitor.yaml
+│               │   │   │   │       │   │       └── tests
+│               │   │   │   │       │   │           ├── test-configmap.yaml
+│               │   │   │   │       │   │           ├── test-serviceaccount.yaml
+│               │   │   │   │       │   │           └── test.yaml
+│               │   │   │   │       │   ├── kube-state-metrics
+│               │   │   │   │       │   │   └── templates
+│               │   │   │   │       │   │       ├── clusterrolebinding.yaml
+│               │   │   │   │       │   │       ├── deployment.yaml
+│               │   │   │   │       │   │       ├── role.yaml
+│               │   │   │   │       │   │       ├── service.yaml
+│               │   │   │   │       │   │       ├── serviceaccount.yaml
+│               │   │   │   │       │   │       └── servicemonitor.yaml
+│               │   │   │   │       │   └── prometheus-node-exporter
+│               │   │   │   │       │       └── templates
+│               │   │   │   │       │           ├── daemonset.yaml
+│               │   │   │   │       │           ├── service.yaml
+│               │   │   │   │       │           ├── serviceaccount.yaml
+│               │   │   │   │       │           └── servicemonitor.yaml
+│               │   │   │   │       └── templates
+│               │   │   │   │           ├── alertmanager
+│               │   │   │   │           │   ├── alertmanager.yaml
+│               │   │   │   │           │   ├── secret.yaml
+│               │   │   │   │           │   ├── service.yaml
+│               │   │   │   │           │   ├── serviceaccount.yaml
+│               │   │   │   │           │   └── servicemonitor.yaml
+│               │   │   │   │           ├── exporters
+│               │   │   │   │           │   ├── core-dns
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-api-server
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-controller-manager
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-etcd
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-proxy
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   ├── kube-scheduler
+│               │   │   │   │           │   │   ├── service.yaml
+│               │   │   │   │           │   │   └── servicemonitor.yaml
+│               │   │   │   │           │   └── kubelet
+│               │   │   │   │           │       └── servicemonitor.yaml
+│               │   │   │   │           ├── grafana
+│               │   │   │   │           │   ├── configmaps-datasources.yaml
+│               │   │   │   │           │   └── dashboards-1.14
+│               │   │   │   │           │       ├── alertmanager-overview.yaml
+│               │   │   │   │           │       ├── apiserver.yaml
+│               │   │   │   │           │       ├── cluster-total.yaml
+│               │   │   │   │           │       ├── controller-manager.yaml
+│               │   │   │   │           │       ├── etcd.yaml
+│               │   │   │   │           │       ├── grafana-overview.yaml
+│               │   │   │   │           │       ├── k8s-coredns.yaml
+│               │   │   │   │           │       ├── k8s-resources-cluster.yaml
+│               │   │   │   │           │       ├── k8s-resources-multicluster.yaml
+│               │   │   │   │           │       ├── k8s-resources-namespace.yaml
+│               │   │   │   │           │       ├── k8s-resources-node.yaml
+│               │   │   │   │           │       ├── k8s-resources-nodes-overview.yaml
+│               │   │   │   │           │       ├── k8s-resources-pod.yaml
+│               │   │   │   │           │       ├── k8s-resources-workload.yaml
+│               │   │   │   │           │       ├── k8s-resources-workloads-namespace.yaml
+│               │   │   │   │           │       ├── kubelet.yaml
+│               │   │   │   │           │       ├── namespace-by-pod.yaml
+│               │   │   │   │           │       ├── namespace-by-workload.yaml
+│               │   │   │   │           │       ├── node-cluster-rsrc-use.yaml
+│               │   │   │   │           │       ├── node-rsrc-use.yaml
+│               │   │   │   │           │       ├── nodes-aix.yaml
+│               │   │   │   │           │       ├── nodes-darwin.yaml
+│               │   │   │   │           │       ├── nodes.yaml
+│               │   │   │   │           │       ├── persistentvolumesusage.yaml
+│               │   │   │   │           │       ├── pod-total.yaml
+│               │   │   │   │           │       ├── prometheus.yaml
+│               │   │   │   │           │       ├── proxy.yaml
+│               │   │   │   │           │       ├── scheduler.yaml
+│               │   │   │   │           │       └── workload-total.yaml
+│               │   │   │   │           ├── prometheus
+│               │   │   │   │           │   ├── clusterrole.yaml
+│               │   │   │   │           │   ├── clusterrolebinding.yaml
+│               │   │   │   │           │   ├── prometheus.yaml
+│               │   │   │   │           │   ├── rules-1.14
+│               │   │   │   │           │   │   ├── alertmanager.rules.yaml
+│               │   │   │   │           │   │   ├── config-reloaders.yaml
+│               │   │   │   │           │   │   ├── etcd.yaml
+│               │   │   │   │           │   │   ├── general.rules.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_cpu_usage_seconds_total.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_cache.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_rss.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_swap.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_memory_working_set_bytes.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.container_resource.yaml
+│               │   │   │   │           │   │   ├── k8s.rules.pod_owner.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-availability.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-burnrate.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-histogram.rules.yaml
+│               │   │   │   │           │   │   ├── kube-apiserver-slos.yaml
+│               │   │   │   │           │   │   ├── kube-prometheus-general.rules.yaml
+│               │   │   │   │           │   │   ├── kube-prometheus-node-recording.rules.yaml
+│               │   │   │   │           │   │   ├── kube-scheduler.rules.yaml
+│               │   │   │   │           │   │   ├── kube-state-metrics.yaml
+│               │   │   │   │           │   │   ├── kubelet.rules.yaml
+│               │   │   │   │           │   │   ├── kubernetes-apps.yaml
+│               │   │   │   │           │   │   ├── kubernetes-resources.yaml
+│               │   │   │   │           │   │   ├── kubernetes-storage.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-apiserver.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-controller-manager.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-kube-proxy.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-kubelet.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system-scheduler.yaml
+│               │   │   │   │           │   │   ├── kubernetes-system.yaml
+│               │   │   │   │           │   │   ├── node-exporter.rules.yaml
+│               │   │   │   │           │   │   ├── node-exporter.yaml
+│               │   │   │   │           │   │   ├── node-network.yaml
+│               │   │   │   │           │   │   ├── node.rules.yaml
+│               │   │   │   │           │   │   ├── prometheus-operator.yaml
+│               │   │   │   │           │   │   └── prometheus.yaml
+│               │   │   │   │           │   ├── service.yaml
+│               │   │   │   │           │   ├── serviceaccount-token-secret.yaml
+│               │   │   │   │           │   ├── serviceaccount.yaml
+│               │   │   │   │           │   └── servicemonitor.yaml
+│               │   │   │   │           └── prometheus-operator
+│               │   │   │   │               ├── admission-webhooks
+│               │   │   │   │               │   ├── job-patch
+│               │   │   │   │               │   │   ├── clusterrole.yaml
+│               │   │   │   │               │   │   ├── clusterrolebinding.yaml
+│               │   │   │   │               │   │   ├── job-createSecret.yaml
+│               │   │   │   │               │   │   ├── job-patchWebhook.yaml
+│               │   │   │   │               │   │   ├── role.yaml
+│               │   │   │   │               │   │   ├── rolebinding.yaml
+│               │   │   │   │               │   │   └── serviceaccount.yaml
+│               │   │   │   │               │   ├── mutatingWebhookConfiguration.yaml
+│               │   │   │   │               │   └── validatingWebhookConfiguration.yaml
+│               │   │   │   │               ├── clusterrole.yaml
+│               │   │   │   │               ├── clusterrolebinding.yaml
+│               │   │   │   │               ├── deployment.yaml
+│               │   │   │   │               ├── service.yaml
+│               │   │   │   │               ├── serviceaccount.yaml
+│               │   │   │   │               └── servicemonitor.yaml
+│               │   │   │   ├── namespaces-infra
+│               │   │   │   │   └── universal-app
+│               │   │   │   │       └── templates
+│               │   │   │   │           └── extra-objects.yaml
+│               │   │   │   ├── platform-rbac
+│               │   │   │   │   └── universal-app
+│               │   │   │   │       └── templates
+│               │   │   │   │           └── extra-objects.yaml
+│               │   │   │   └── platform-vap
+│               │   │   │       └── universal-app
+│               │   │   │           └── templates
+│               │   │   │               └── extra-objects.yaml
+│               │   │   └── staging.stderr
+│               │   └── baseline
+│               │       ├── dev
+│               │       │   ├── cert-manager
+│               │       │   │   └── cert-manager
+│               │       │   │       └── templates
+│               │       │   │           ├── cainjector-deployment.yaml
+│               │       │   │           ├── cainjector-rbac.yaml
+│               │       │   │           ├── cainjector-service.yaml
+│               │       │   │           ├── cainjector-serviceaccount.yaml
+│               │       │   │           ├── crd-acme.cert-manager.io_challenges.yaml
+│               │       │   │           ├── crd-acme.cert-manager.io_orders.yaml
+│               │       │   │           ├── crd-cert-manager.io_certificaterequests.yaml
+│               │       │   │           ├── crd-cert-manager.io_certificates.yaml
+│               │       │   │           ├── crd-cert-manager.io_clusterissuers.yaml
+│               │       │   │           ├── crd-cert-manager.io_issuers.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── rbac.yaml
+│               │       │   │           ├── service.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           ├── servicemonitor.yaml
+│               │       │   │           ├── startupapicheck-job.yaml
+│               │       │   │           ├── startupapicheck-rbac.yaml
+│               │       │   │           ├── startupapicheck-serviceaccount.yaml
+│               │       │   │           ├── webhook-deployment.yaml
+│               │       │   │           ├── webhook-mutating-webhook.yaml
+│               │       │   │           ├── webhook-rbac.yaml
+│               │       │   │           ├── webhook-service.yaml
+│               │       │   │           ├── webhook-serviceaccount.yaml
+│               │       │   │           └── webhook-validating-webhook.yaml
+│               │       │   ├── external-dns
+│               │       │   │   └── external-dns
+│               │       │   │       └── templates
+│               │       │   │           ├── clusterrole.yaml
+│               │       │   │           ├── clusterrolebinding.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── service.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           └── servicemonitor.yaml
+│               │       │   ├── external-secrets
+│               │       │   │   └── external-secrets
+│               │       │   │       └── templates
+│               │       │   │           ├── cert-controller-deployment.yaml
+│               │       │   │           ├── cert-controller-rbac.yaml
+│               │       │   │           ├── cert-controller-serviceaccount.yaml
+│               │       │   │           ├── crds
+│               │       │   │           │   ├── acraccesstoken.yaml
+│               │       │   │           │   ├── beyondtrustworkloadcredentialsdynamicsecret.yaml
+│               │       │   │           │   ├── cloudsmithaccesstoken.yaml
+│               │       │   │           │   ├── clusterexternalsecret.yaml
+│               │       │   │           │   ├── clustergenerator.yaml
+│               │       │   │           │   ├── clusterpushsecret.yaml
+│               │       │   │           │   ├── clustersecretstore.yaml
+│               │       │   │           │   ├── ecrauthorizationtoken.yaml
+│               │       │   │           │   ├── externalsecret.yaml
+│               │       │   │           │   ├── fake.yaml
+│               │       │   │           │   ├── gcraccesstoken.yaml
+│               │       │   │           │   ├── generatorstate.yaml
+│               │       │   │           │   ├── githubaccesstoken.yaml
+│               │       │   │           │   ├── gitlabdeploytoken.yaml
+│               │       │   │           │   ├── grafana.yaml
+│               │       │   │           │   ├── mfa.yaml
+│               │       │   │           │   ├── password.yaml
+│               │       │   │           │   ├── pushsecret.yaml
+│               │       │   │           │   ├── quayaccesstoken.yaml
+│               │       │   │           │   ├── secretstore.yaml
+│               │       │   │           │   ├── sshkey.yaml
+│               │       │   │           │   ├── stssessiontoken.yaml
+│               │       │   │           │   ├── uuid.yaml
+│               │       │   │           │   ├── vaultdynamicsecret.yaml
+│               │       │   │           │   └── webhook.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── rbac.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           ├── validatingwebhook.yaml
+│               │       │   │           ├── webhook-deployment.yaml
+│               │       │   │           ├── webhook-secret.yaml
+│               │       │   │           ├── webhook-service.yaml
+│               │       │   │           └── webhook-serviceaccount.yaml
+│               │       │   ├── ingress-nginx
+│               │       │   │   └── ingress-nginx
+│               │       │   │       └── templates
+│               │       │   │           ├── admission-webhooks
+│               │       │   │           │   ├── job-patch
+│               │       │   │           │   │   ├── clusterrole.yaml
+│               │       │   │           │   │   ├── clusterrolebinding.yaml
+│               │       │   │           │   │   ├── job-createSecret.yaml
+│               │       │   │           │   │   ├── job-patchWebhook.yaml
+│               │       │   │           │   │   ├── role.yaml
+│               │       │   │           │   │   ├── rolebinding.yaml
+│               │       │   │           │   │   └── serviceaccount.yaml
+│               │       │   │           │   └── validating-webhook.yaml
+│               │       │   │           ├── clusterrole.yaml
+│               │       │   │           ├── clusterrolebinding.yaml
+│               │       │   │           ├── controller-configmap.yaml
+│               │       │   │           ├── controller-deployment.yaml
+│               │       │   │           ├── controller-ingressclass.yaml
+│               │       │   │           ├── controller-poddisruptionbudget.yaml
+│               │       │   │           ├── controller-role.yaml
+│               │       │   │           ├── controller-rolebinding.yaml
+│               │       │   │           ├── controller-service-metrics.yaml
+│               │       │   │           ├── controller-service-webhook.yaml
+│               │       │   │           ├── controller-service.yaml
+│               │       │   │           ├── controller-serviceaccount.yaml
+│               │       │   │           └── controller-servicemonitor.yaml
+│               │       │   ├── kube-prometheus-stack
+│               │       │   │   └── kube-prometheus-stack
+│               │       │   │       ├── charts
+│               │       │   │       │   ├── grafana
+│               │       │   │       │   │   └── templates
+│               │       │   │       │   │       ├── clusterrole.yaml
+│               │       │   │       │   │       ├── clusterrolebinding.yaml
+│               │       │   │       │   │       ├── configmap-dashboard-provider.yaml
+│               │       │   │       │   │       ├── configmap.yaml
+│               │       │   │       │   │       ├── deployment.yaml
+│               │       │   │       │   │       ├── service.yaml
+│               │       │   │       │   │       ├── serviceaccount.yaml
+│               │       │   │       │   │       ├── servicemonitor.yaml
+│               │       │   │       │   │       └── tests
+│               │       │   │       │   │           ├── test-configmap.yaml
+│               │       │   │       │   │           ├── test-serviceaccount.yaml
+│               │       │   │       │   │           └── test.yaml
+│               │       │   │       │   ├── kube-state-metrics
+│               │       │   │       │   │   └── templates
+│               │       │   │       │   │       ├── clusterrolebinding.yaml
+│               │       │   │       │   │       ├── deployment.yaml
+│               │       │   │       │   │       ├── role.yaml
+│               │       │   │       │   │       ├── service.yaml
+│               │       │   │       │   │       ├── serviceaccount.yaml
+│               │       │   │       │   │       └── servicemonitor.yaml
+│               │       │   │       │   └── prometheus-node-exporter
+│               │       │   │       │       └── templates
+│               │       │   │       │           ├── daemonset.yaml
+│               │       │   │       │           ├── service.yaml
+│               │       │   │       │           ├── serviceaccount.yaml
+│               │       │   │       │           └── servicemonitor.yaml
+│               │       │   │       └── templates
+│               │       │   │           ├── alertmanager
+│               │       │   │           │   ├── alertmanager.yaml
+│               │       │   │           │   ├── secret.yaml
+│               │       │   │           │   ├── service.yaml
+│               │       │   │           │   ├── serviceaccount.yaml
+│               │       │   │           │   └── servicemonitor.yaml
+│               │       │   │           ├── exporters
+│               │       │   │           │   ├── core-dns
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-api-server
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-controller-manager
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-etcd
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-proxy
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-scheduler
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   └── kubelet
+│               │       │   │           │       └── servicemonitor.yaml
+│               │       │   │           ├── grafana
+│               │       │   │           │   ├── configmaps-datasources.yaml
+│               │       │   │           │   └── dashboards-1.14
+│               │       │   │           │       ├── alertmanager-overview.yaml
+│               │       │   │           │       ├── apiserver.yaml
+│               │       │   │           │       ├── cluster-total.yaml
+│               │       │   │           │       ├── controller-manager.yaml
+│               │       │   │           │       ├── etcd.yaml
+│               │       │   │           │       ├── grafana-overview.yaml
+│               │       │   │           │       ├── k8s-coredns.yaml
+│               │       │   │           │       ├── k8s-resources-cluster.yaml
+│               │       │   │           │       ├── k8s-resources-multicluster.yaml
+│               │       │   │           │       ├── k8s-resources-namespace.yaml
+│               │       │   │           │       ├── k8s-resources-node.yaml
+│               │       │   │           │       ├── k8s-resources-nodes-overview.yaml
+│               │       │   │           │       ├── k8s-resources-pod.yaml
+│               │       │   │           │       ├── k8s-resources-workload.yaml
+│               │       │   │           │       ├── k8s-resources-workloads-namespace.yaml
+│               │       │   │           │       ├── kubelet.yaml
+│               │       │   │           │       ├── namespace-by-pod.yaml
+│               │       │   │           │       ├── namespace-by-workload.yaml
+│               │       │   │           │       ├── node-cluster-rsrc-use.yaml
+│               │       │   │           │       ├── node-rsrc-use.yaml
+│               │       │   │           │       ├── nodes-aix.yaml
+│               │       │   │           │       ├── nodes-darwin.yaml
+│               │       │   │           │       ├── nodes.yaml
+│               │       │   │           │       ├── persistentvolumesusage.yaml
+│               │       │   │           │       ├── pod-total.yaml
+│               │       │   │           │       ├── prometheus.yaml
+│               │       │   │           │       ├── proxy.yaml
+│               │       │   │           │       ├── scheduler.yaml
+│               │       │   │           │       └── workload-total.yaml
+│               │       │   │           ├── prometheus
+│               │       │   │           │   ├── clusterrole.yaml
+│               │       │   │           │   ├── clusterrolebinding.yaml
+│               │       │   │           │   ├── prometheus.yaml
+│               │       │   │           │   ├── rules-1.14
+│               │       │   │           │   │   ├── alertmanager.rules.yaml
+│               │       │   │           │   │   ├── config-reloaders.yaml
+│               │       │   │           │   │   ├── etcd.yaml
+│               │       │   │           │   │   ├── general.rules.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_cpu_usage_seconds_total.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_cache.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_rss.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_swap.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_working_set_bytes.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_resource.yaml
+│               │       │   │           │   │   ├── k8s.rules.pod_owner.yaml
+│               │       │   │           │   │   ├── kube-apiserver-availability.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-burnrate.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-histogram.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-slos.yaml
+│               │       │   │           │   │   ├── kube-prometheus-general.rules.yaml
+│               │       │   │           │   │   ├── kube-prometheus-node-recording.rules.yaml
+│               │       │   │           │   │   ├── kube-scheduler.rules.yaml
+│               │       │   │           │   │   ├── kube-state-metrics.yaml
+│               │       │   │           │   │   ├── kubelet.rules.yaml
+│               │       │   │           │   │   ├── kubernetes-apps.yaml
+│               │       │   │           │   │   ├── kubernetes-resources.yaml
+│               │       │   │           │   │   ├── kubernetes-storage.yaml
+│               │       │   │           │   │   ├── kubernetes-system-apiserver.yaml
+│               │       │   │           │   │   ├── kubernetes-system-controller-manager.yaml
+│               │       │   │           │   │   ├── kubernetes-system-kube-proxy.yaml
+│               │       │   │           │   │   ├── kubernetes-system-kubelet.yaml
+│               │       │   │           │   │   ├── kubernetes-system-scheduler.yaml
+│               │       │   │           │   │   ├── kubernetes-system.yaml
+│               │       │   │           │   │   ├── node-exporter.rules.yaml
+│               │       │   │           │   │   ├── node-exporter.yaml
+│               │       │   │           │   │   ├── node-network.yaml
+│               │       │   │           │   │   ├── node.rules.yaml
+│               │       │   │           │   │   ├── prometheus-operator.yaml
+│               │       │   │           │   │   └── prometheus.yaml
+│               │       │   │           │   ├── service.yaml
+│               │       │   │           │   ├── serviceaccount-token-secret.yaml
+│               │       │   │           │   ├── serviceaccount.yaml
+│               │       │   │           │   └── servicemonitor.yaml
+│               │       │   │           └── prometheus-operator
+│               │       │   │               ├── admission-webhooks
+│               │       │   │               │   ├── job-patch
+│               │       │   │               │   │   ├── clusterrole.yaml
+│               │       │   │               │   │   ├── clusterrolebinding.yaml
+│               │       │   │               │   │   ├── job-createSecret.yaml
+│               │       │   │               │   │   ├── job-patchWebhook.yaml
+│               │       │   │               │   │   ├── role.yaml
+│               │       │   │               │   │   ├── rolebinding.yaml
+│               │       │   │               │   │   └── serviceaccount.yaml
+│               │       │   │               │   ├── mutatingWebhookConfiguration.yaml
+│               │       │   │               │   └── validatingWebhookConfiguration.yaml
+│               │       │   │               ├── clusterrole.yaml
+│               │       │   │               ├── clusterrolebinding.yaml
+│               │       │   │               ├── deployment.yaml
+│               │       │   │               ├── service.yaml
+│               │       │   │               ├── serviceaccount.yaml
+│               │       │   │               └── servicemonitor.yaml
+│               │       │   ├── namespaces-infra
+│               │       │   │   └── universal-app
+│               │       │   │       └── templates
+│               │       │   │           └── extra-objects.yaml
+│               │       │   └── platform-rbac
+│               │       │       └── universal-app
+│               │       │           └── templates
+│               │       │               └── extra-objects.yaml
+│               │       ├── dev.stderr
+│               │       ├── staging
+│               │       │   ├── cert-manager
+│               │       │   │   └── cert-manager
+│               │       │   │       └── templates
+│               │       │   │           ├── cainjector-deployment.yaml
+│               │       │   │           ├── cainjector-rbac.yaml
+│               │       │   │           ├── cainjector-service.yaml
+│               │       │   │           ├── cainjector-serviceaccount.yaml
+│               │       │   │           ├── crd-acme.cert-manager.io_challenges.yaml
+│               │       │   │           ├── crd-acme.cert-manager.io_orders.yaml
+│               │       │   │           ├── crd-cert-manager.io_certificaterequests.yaml
+│               │       │   │           ├── crd-cert-manager.io_certificates.yaml
+│               │       │   │           ├── crd-cert-manager.io_clusterissuers.yaml
+│               │       │   │           ├── crd-cert-manager.io_issuers.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── rbac.yaml
+│               │       │   │           ├── service.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           ├── servicemonitor.yaml
+│               │       │   │           ├── startupapicheck-job.yaml
+│               │       │   │           ├── startupapicheck-rbac.yaml
+│               │       │   │           ├── startupapicheck-serviceaccount.yaml
+│               │       │   │           ├── webhook-deployment.yaml
+│               │       │   │           ├── webhook-mutating-webhook.yaml
+│               │       │   │           ├── webhook-rbac.yaml
+│               │       │   │           ├── webhook-service.yaml
+│               │       │   │           ├── webhook-serviceaccount.yaml
+│               │       │   │           └── webhook-validating-webhook.yaml
+│               │       │   ├── external-dns
+│               │       │   │   └── external-dns
+│               │       │   │       └── templates
+│               │       │   │           ├── clusterrole.yaml
+│               │       │   │           ├── clusterrolebinding.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── service.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           └── servicemonitor.yaml
+│               │       │   ├── external-secrets
+│               │       │   │   └── external-secrets
+│               │       │   │       └── templates
+│               │       │   │           ├── cert-controller-deployment.yaml
+│               │       │   │           ├── cert-controller-rbac.yaml
+│               │       │   │           ├── cert-controller-serviceaccount.yaml
+│               │       │   │           ├── crds
+│               │       │   │           │   ├── acraccesstoken.yaml
+│               │       │   │           │   ├── beyondtrustworkloadcredentialsdynamicsecret.yaml
+│               │       │   │           │   ├── cloudsmithaccesstoken.yaml
+│               │       │   │           │   ├── clusterexternalsecret.yaml
+│               │       │   │           │   ├── clustergenerator.yaml
+│               │       │   │           │   ├── clusterpushsecret.yaml
+│               │       │   │           │   ├── clustersecretstore.yaml
+│               │       │   │           │   ├── ecrauthorizationtoken.yaml
+│               │       │   │           │   ├── externalsecret.yaml
+│               │       │   │           │   ├── fake.yaml
+│               │       │   │           │   ├── gcraccesstoken.yaml
+│               │       │   │           │   ├── generatorstate.yaml
+│               │       │   │           │   ├── githubaccesstoken.yaml
+│               │       │   │           │   ├── gitlabdeploytoken.yaml
+│               │       │   │           │   ├── grafana.yaml
+│               │       │   │           │   ├── mfa.yaml
+│               │       │   │           │   ├── password.yaml
+│               │       │   │           │   ├── pushsecret.yaml
+│               │       │   │           │   ├── quayaccesstoken.yaml
+│               │       │   │           │   ├── secretstore.yaml
+│               │       │   │           │   ├── sshkey.yaml
+│               │       │   │           │   ├── stssessiontoken.yaml
+│               │       │   │           │   ├── uuid.yaml
+│               │       │   │           │   ├── vaultdynamicsecret.yaml
+│               │       │   │           │   └── webhook.yaml
+│               │       │   │           ├── deployment.yaml
+│               │       │   │           ├── rbac.yaml
+│               │       │   │           ├── serviceaccount.yaml
+│               │       │   │           ├── validatingwebhook.yaml
+│               │       │   │           ├── webhook-deployment.yaml
+│               │       │   │           ├── webhook-secret.yaml
+│               │       │   │           ├── webhook-service.yaml
+│               │       │   │           └── webhook-serviceaccount.yaml
+│               │       │   ├── ingress-nginx
+│               │       │   │   └── ingress-nginx
+│               │       │   │       └── templates
+│               │       │   │           ├── admission-webhooks
+│               │       │   │           │   ├── job-patch
+│               │       │   │           │   │   ├── clusterrole.yaml
+│               │       │   │           │   │   ├── clusterrolebinding.yaml
+│               │       │   │           │   │   ├── job-createSecret.yaml
+│               │       │   │           │   │   ├── job-patchWebhook.yaml
+│               │       │   │           │   │   ├── role.yaml
+│               │       │   │           │   │   ├── rolebinding.yaml
+│               │       │   │           │   │   └── serviceaccount.yaml
+│               │       │   │           │   └── validating-webhook.yaml
+│               │       │   │           ├── clusterrole.yaml
+│               │       │   │           ├── clusterrolebinding.yaml
+│               │       │   │           ├── controller-configmap.yaml
+│               │       │   │           ├── controller-deployment.yaml
+│               │       │   │           ├── controller-ingressclass.yaml
+│               │       │   │           ├── controller-poddisruptionbudget.yaml
+│               │       │   │           ├── controller-role.yaml
+│               │       │   │           ├── controller-rolebinding.yaml
+│               │       │   │           ├── controller-service-metrics.yaml
+│               │       │   │           ├── controller-service-webhook.yaml
+│               │       │   │           ├── controller-service.yaml
+│               │       │   │           ├── controller-serviceaccount.yaml
+│               │       │   │           └── controller-servicemonitor.yaml
+│               │       │   ├── kube-prometheus-stack
+│               │       │   │   └── kube-prometheus-stack
+│               │       │   │       ├── charts
+│               │       │   │       │   ├── grafana
+│               │       │   │       │   │   └── templates
+│               │       │   │       │   │       ├── clusterrole.yaml
+│               │       │   │       │   │       ├── clusterrolebinding.yaml
+│               │       │   │       │   │       ├── configmap-dashboard-provider.yaml
+│               │       │   │       │   │       ├── configmap.yaml
+│               │       │   │       │   │       ├── deployment.yaml
+│               │       │   │       │   │       ├── service.yaml
+│               │       │   │       │   │       ├── serviceaccount.yaml
+│               │       │   │       │   │       ├── servicemonitor.yaml
+│               │       │   │       │   │       └── tests
+│               │       │   │       │   │           ├── test-configmap.yaml
+│               │       │   │       │   │           ├── test-serviceaccount.yaml
+│               │       │   │       │   │           └── test.yaml
+│               │       │   │       │   ├── kube-state-metrics
+│               │       │   │       │   │   └── templates
+│               │       │   │       │   │       ├── clusterrolebinding.yaml
+│               │       │   │       │   │       ├── deployment.yaml
+│               │       │   │       │   │       ├── role.yaml
+│               │       │   │       │   │       ├── service.yaml
+│               │       │   │       │   │       ├── serviceaccount.yaml
+│               │       │   │       │   │       └── servicemonitor.yaml
+│               │       │   │       │   └── prometheus-node-exporter
+│               │       │   │       │       └── templates
+│               │       │   │       │           ├── daemonset.yaml
+│               │       │   │       │           ├── service.yaml
+│               │       │   │       │           ├── serviceaccount.yaml
+│               │       │   │       │           └── servicemonitor.yaml
+│               │       │   │       └── templates
+│               │       │   │           ├── alertmanager
+│               │       │   │           │   ├── alertmanager.yaml
+│               │       │   │           │   ├── secret.yaml
+│               │       │   │           │   ├── service.yaml
+│               │       │   │           │   ├── serviceaccount.yaml
+│               │       │   │           │   └── servicemonitor.yaml
+│               │       │   │           ├── exporters
+│               │       │   │           │   ├── core-dns
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-api-server
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-controller-manager
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-etcd
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-proxy
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   ├── kube-scheduler
+│               │       │   │           │   │   ├── service.yaml
+│               │       │   │           │   │   └── servicemonitor.yaml
+│               │       │   │           │   └── kubelet
+│               │       │   │           │       └── servicemonitor.yaml
+│               │       │   │           ├── grafana
+│               │       │   │           │   ├── configmaps-datasources.yaml
+│               │       │   │           │   └── dashboards-1.14
+│               │       │   │           │       ├── alertmanager-overview.yaml
+│               │       │   │           │       ├── apiserver.yaml
+│               │       │   │           │       ├── cluster-total.yaml
+│               │       │   │           │       ├── controller-manager.yaml
+│               │       │   │           │       ├── etcd.yaml
+│               │       │   │           │       ├── grafana-overview.yaml
+│               │       │   │           │       ├── k8s-coredns.yaml
+│               │       │   │           │       ├── k8s-resources-cluster.yaml
+│               │       │   │           │       ├── k8s-resources-multicluster.yaml
+│               │       │   │           │       ├── k8s-resources-namespace.yaml
+│               │       │   │           │       ├── k8s-resources-node.yaml
+│               │       │   │           │       ├── k8s-resources-nodes-overview.yaml
+│               │       │   │           │       ├── k8s-resources-pod.yaml
+│               │       │   │           │       ├── k8s-resources-workload.yaml
+│               │       │   │           │       ├── k8s-resources-workloads-namespace.yaml
+│               │       │   │           │       ├── kubelet.yaml
+│               │       │   │           │       ├── namespace-by-pod.yaml
+│               │       │   │           │       ├── namespace-by-workload.yaml
+│               │       │   │           │       ├── node-cluster-rsrc-use.yaml
+│               │       │   │           │       ├── node-rsrc-use.yaml
+│               │       │   │           │       ├── nodes-aix.yaml
+│               │       │   │           │       ├── nodes-darwin.yaml
+│               │       │   │           │       ├── nodes.yaml
+│               │       │   │           │       ├── persistentvolumesusage.yaml
+│               │       │   │           │       ├── pod-total.yaml
+│               │       │   │           │       ├── prometheus.yaml
+│               │       │   │           │       ├── proxy.yaml
+│               │       │   │           │       ├── scheduler.yaml
+│               │       │   │           │       └── workload-total.yaml
+│               │       │   │           ├── prometheus
+│               │       │   │           │   ├── clusterrole.yaml
+│               │       │   │           │   ├── clusterrolebinding.yaml
+│               │       │   │           │   ├── prometheus.yaml
+│               │       │   │           │   ├── rules-1.14
+│               │       │   │           │   │   ├── alertmanager.rules.yaml
+│               │       │   │           │   │   ├── config-reloaders.yaml
+│               │       │   │           │   │   ├── etcd.yaml
+│               │       │   │           │   │   ├── general.rules.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_cpu_usage_seconds_total.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_cache.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_rss.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_swap.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_memory_working_set_bytes.yaml
+│               │       │   │           │   │   ├── k8s.rules.container_resource.yaml
+│               │       │   │           │   │   ├── k8s.rules.pod_owner.yaml
+│               │       │   │           │   │   ├── kube-apiserver-availability.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-burnrate.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-histogram.rules.yaml
+│               │       │   │           │   │   ├── kube-apiserver-slos.yaml
+│               │       │   │           │   │   ├── kube-prometheus-general.rules.yaml
+│               │       │   │           │   │   ├── kube-prometheus-node-recording.rules.yaml
+│               │       │   │           │   │   ├── kube-scheduler.rules.yaml
+│               │       │   │           │   │   ├── kube-state-metrics.yaml
+│               │       │   │           │   │   ├── kubelet.rules.yaml
+│               │       │   │           │   │   ├── kubernetes-apps.yaml
+│               │       │   │           │   │   ├── kubernetes-resources.yaml
+│               │       │   │           │   │   ├── kubernetes-storage.yaml
+│               │       │   │           │   │   ├── kubernetes-system-apiserver.yaml
+│               │       │   │           │   │   ├── kubernetes-system-controller-manager.yaml
+│               │       │   │           │   │   ├── kubernetes-system-kube-proxy.yaml
+│               │       │   │           │   │   ├── kubernetes-system-kubelet.yaml
+│               │       │   │           │   │   ├── kubernetes-system-scheduler.yaml
+│               │       │   │           │   │   ├── kubernetes-system.yaml
+│               │       │   │           │   │   ├── node-exporter.rules.yaml
+│               │       │   │           │   │   ├── node-exporter.yaml
+│               │       │   │           │   │   ├── node-network.yaml
+│               │       │   │           │   │   ├── node.rules.yaml
+│               │       │   │           │   │   ├── prometheus-operator.yaml
+│               │       │   │           │   │   └── prometheus.yaml
+│               │       │   │           │   ├── service.yaml
+│               │       │   │           │   ├── serviceaccount-token-secret.yaml
+│               │       │   │           │   ├── serviceaccount.yaml
+│               │       │   │           │   └── servicemonitor.yaml
+│               │       │   │           └── prometheus-operator
+│               │       │   │               ├── admission-webhooks
+│               │       │   │               │   ├── job-patch
+│               │       │   │               │   │   ├── clusterrole.yaml
+│               │       │   │               │   │   ├── clusterrolebinding.yaml
+│               │       │   │               │   │   ├── job-createSecret.yaml
+│               │       │   │               │   │   ├── job-patchWebhook.yaml
+│               │       │   │               │   │   ├── role.yaml
+│               │       │   │               │   │   ├── rolebinding.yaml
+│               │       │   │               │   │   └── serviceaccount.yaml
+│               │       │   │               │   ├── mutatingWebhookConfiguration.yaml
+│               │       │   │               │   └── validatingWebhookConfiguration.yaml
+│               │       │   │               ├── clusterrole.yaml
+│               │       │   │               ├── clusterrolebinding.yaml
+│               │       │   │               ├── deployment.yaml
+│               │       │   │               ├── service.yaml
+│               │       │   │               ├── serviceaccount.yaml
+│               │       │   │               └── servicemonitor.yaml
+│               │       │   ├── namespaces-infra
+│               │       │   │   └── universal-app
+│               │       │   │       └── templates
+│               │       │   │           └── extra-objects.yaml
+│               │       │   └── platform-rbac
+│               │       │       └── universal-app
+│               │       │           └── templates
+│               │       │               └── extra-objects.yaml
+│               │       └── staging.stderr
+│               ├── vap-diff.dev.txt
+│               └── vap-diff.staging.txt
+├── helmfile.yaml.gotmpl
+├── policy
+│   ├── cluster-scoped-allowlist.yaml
+│   ├── kyverno
+│   │   ├── disallow-admin-bindings.yaml
+│   │   ├── disallow-cluster-scoped.yaml
+│   │   ├── disallow-privileged-pods.yaml
+│   │   └── require-pinned-images.yaml
+│   └── vap-drafts
+│       ├── kp-cabundle-only-harness.yaml
+│       ├── kp-cabundle-only.yaml
+│       ├── kp-certmanager-solver-guard.yaml
+│       ├── kp-crd-guard-harness.yaml
+│       ├── kp-crd-guard.yaml
+│       ├── kp-namespace-guard-harness.yaml
+│       ├── kp-namespace-guard.yaml
+│       ├── kp-operator-cr-guard.yaml
+│       ├── kp-pod-security-infra-harness.yaml
+│       ├── kp-pod-security-infra.yaml
+│       ├── kp-rbac-content.yaml
+│       ├── kp-system-namespace-guard.yaml
+│       ├── kp-workload-identity.yaml
+│       └── workload-map.yaml
+├── preflight
+│   └── requirements.yaml
+├── providers
+│   ├── README.md
+│   ├── aws
+│   │   └── provider.sh
+│   └── generic
+│       └── provider.sh
+├── renovate
+│   ├── consumers.json
+│   └── k8s-deploy.json
+├── schemas
+│   └── environment.yaml
+├── scripts
+│   ├── aws-oidc.sh
+│   ├── check-config-integrity.sh
+│   ├── ci-helmfile.sh
+│   ├── e2e.sh
+│   ├── helmfile-deploy.sh
+│   ├── release-chart.sh
+│   ├── validate-repo.sh
+│   ├── verify-chart.sh
+│   └── verify.sh
+├── tests
+│   ├── acme-solver-pss
+│   │   ├── README.md
+│   │   └── solver-pod.yaml
+│   ├── clusterissuer-fence
+│   │   ├── README.md
+│   │   ├── cases
+│   │   │   ├── N-CI-01.json
+│   │   │   ├── N-CI-02.json
+│   │   │   ├── N-CI-03.json
+│   │   │   ├── N-CI-04.json
+│   │   │   ├── N-CI-05.json
+│   │   │   ├── N-CI-06.json
+│   │   │   ├── N-CI-07.json
+│   │   │   ├── N-CI-08.json
+│   │   │   ├── N-CI-09.json
+│   │   │   ├── N-CI-10.json
+│   │   │   ├── N-CI-11.json
+│   │   │   ├── N-CI-12.json
+│   │   │   ├── N-CI-13.json
+│   │   │   ├── N-CI-14.json
+│   │   │   ├── N-CI-15.json
+│   │   │   ├── N-CI-16.json
+│   │   │   ├── N-CI-17.json
+│   │   │   ├── N-CI-18.json
+│   │   │   ├── N-CI-19.json
+│   │   │   ├── N-CI-20.json
+│   │   │   ├── N-CI-21.json
+│   │   │   ├── N-CI-22.json
+│   │   │   ├── N-CI-23.json
+│   │   │   ├── N-CI-24.json
+│   │   │   ├── N-CI-25.json
+│   │   │   ├── N-FP-01.json
+│   │   │   ├── N-FP-02.json
+│   │   │   ├── N-FP-03.json
+│   │   │   ├── N-FP-04.json
+│   │   │   ├── N-FP-05.json
+│   │   │   ├── N-ID-01.json
+│   │   │   ├── N-NS-01.json
+│   │   │   ├── N-NS-02.json
+│   │   │   ├── N-NS-03.json
+│   │   │   ├── P-CI-01.json
+│   │   │   ├── P-CI-02.json
+│   │   │   ├── P-CI-03.json
+│   │   │   └── S-ID-01.json
+│   │   ├── cases.tsv
+│   │   ├── crds
+│   │   │   ├── clusterissuers.yaml
+│   │   │   └── issuers.yaml
+│   │   ├── ctx
+│   │   │   ├── user-admin.yaml
+│   │   │   ├── user-deploy.yaml
+│   │   │   ├── user-infra.yaml
+│   │   │   └── values.yaml
+│   │   ├── results-baseline-pre-wave2.dev.tsv
+│   │   ├── results.dev.tsv
+│   │   └── results.staging.tsv
+│   ├── fixtures
+│   │   ├── deploy
+│   │   │   ├── dev
+│   │   │   │   └── orders-api
+│   │   │   │       └── values.yaml
+│   │   │   ├── prod
+│   │   │   │   └── orders-api
+│   │   │   │       └── values.yaml
+│   │   │   └── staging
+│   │   │       └── orders-api
+│   │   │           └── values.yaml
+│   │   ├── discovery
+│   │   │   ├── README.md
+│   │   │   ├── a-new-service
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   └── inventory-api
+│   │   │   │       │       └── values.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   └── inventory-api
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           └── inventory-api
+│   │   │   │               └── values.yaml
+│   │   │   ├── b-values-only
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   └── values-only-svc
+│   │   │   │       │       └── values.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   └── values-only-svc
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           └── values-only-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── c-env-filter
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   ├── base-svc
+│   │   │   │       │   │   └── values.yaml
+│   │   │   │       │   └── dev-only-svc
+│   │   │   │       │       └── values.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   └── base-svc
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           └── base-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── d-missing-values
+│   │   │   │   └── deploy
+│   │   │   │       └── dev
+│   │   │   │           ├── base-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── half-svc
+│   │   │   │               └── secrets.yaml
+│   │   │   ├── e-env-dir
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       └── staging
+│   │   │   │           └── base-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── f-chart-version
+│   │   │   │   ├── deploy
+│   │   │   │   │   └── dev
+│   │   │   │   │       └── base-svc
+│   │   │   │   │           └── values.yaml
+│   │   │   │   └── platform
+│   │   │   │       └── clusters
+│   │   │   │           └── dev
+│   │   │   │               └── config.yaml
+│   │   │   ├── g-env-version
+│   │   │   │   ├── deploy
+│   │   │   │   │   ├── dev
+│   │   │   │   │   │   └── base-svc
+│   │   │   │   │   │       └── values.yaml
+│   │   │   │   │   ├── prod
+│   │   │   │   │   │   └── base-svc
+│   │   │   │   │   │       └── values.yaml
+│   │   │   │   │   └── staging
+│   │   │   │   │       └── base-svc
+│   │   │   │   │           └── values.yaml
+│   │   │   │   └── platform
+│   │   │   │       └── clusters
+│   │   │   │           └── dev
+│   │   │   │               └── config.yaml
+│   │   │   ├── h-unknown-key
+│   │   │   │   └── deploy
+│   │   │   │       └── dev
+│   │   │   │           └── typo-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── i-secrets
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   └── leaky-svc
+│   │   │   │       │       ├── secrets.yaml
+│   │   │   │       │       └── values.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   └── wide-svc
+│   │   │   │       │       ├── secrets.yaml
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           └── sealed-svc
+│   │   │   │               ├── secrets.yaml
+│   │   │   │               └── values.yaml
+│   │   │   ├── j-stray-file
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   └── legacy-svc
+│   │   │   │       │       ├── dev.yaml
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           ├── base-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── notes.yaml
+│   │   │   ├── k-stable-order
+│   │   │   │   └── deploy
+│   │   │   │       └── dev
+│   │   │   │           ├── aa-first-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           ├── mm-mid-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── zz-last-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── l-namespace
+│   │   │   │   └── deploy
+│   │   │   │       └── dev
+│   │   │   │           ├── needy-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── plain-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── m-labels
+│   │   │   │   └── deploy
+│   │   │   │       └── dev
+│   │   │   │           └── labelled-svc
+│   │   │   │               └── values.yaml
+│   │   │   ├── n-whitelist
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   ├── web-svc
+│   │   │   │       │   │   └── values.yaml
+│   │   │   │       │   └── whitelist
+│   │   │   │       │       └── web-svc.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   ├── web-svc
+│   │   │   │       │   │   └── values.yaml
+│   │   │   │       │   └── whitelist
+│   │   │   │       │       └── web-svc.yaml
+│   │   │   │       └── staging
+│   │   │   │           ├── web-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── whitelist
+│   │   │   │               └── ghost-svc.yaml
+│   │   │   ├── o-whitelist-guard
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   ├── np-svc
+│   │   │   │       │   │   └── values.yaml
+│   │   │   │       │   └── whitelist
+│   │   │   │       │       └── np-svc.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   ├── web-svc
+│   │   │   │       │   │   └── values.yaml
+│   │   │   │       │   └── whitelist
+│   │   │   │       │       └── web-svc.yaml
+│   │   │   │       └── staging
+│   │   │   │           ├── np-svc
+│   │   │   │           │   └── values.yaml
+│   │   │   │           └── whitelist
+│   │   │   │               └── np-svc.yaml
+│   │   │   ├── p-names
+│   │   │   │   └── deploy
+│   │   │   │       ├── dev
+│   │   │   │       │   └── Bad_Name
+│   │   │   │       │       └── values.yaml
+│   │   │   │       ├── prod
+│   │   │   │       │   └── broken-svc
+│   │   │   │       │       └── values.yaml
+│   │   │   │       └── staging
+│   │   │   │           └── cert-manager
+│   │   │   │               └── values.yaml
+│   │   │   └── q-cluster-infra
+│   │   │       ├── deploy
+│   │   │       │   ├── dev
+│   │   │       │   │   └── base-svc
+│   │   │       │   │       └── values.yaml
+│   │   │       │   ├── prod
+│   │   │       │   │   └── base-svc
+│   │   │       │   │       └── values.yaml
+│   │   │       │   └── staging
+│   │   │       │       ├── base-svc
+│   │   │       │       │   └── values.yaml
+│   │   │       │       └── extra-tool
+│   │   │       │           └── values.yaml
+│   │   │       └── platform
+│   │   │           └── clusters
+│   │   │               └── dev
+│   │   │                   └── infra
+│   │   │                       └── extra-tool
+│   │   │                           └── release.yaml
+│   │   ├── e2e
+│   │   │   ├── deploy
+│   │   │   │   ├── dev
+│   │   │   │   │   ├── debug-tools
+│   │   │   │   │   │   └── values.yaml
+│   │   │   │   │   ├── e2e-ds
+│   │   │   │   │   │   └── values.yaml
+│   │   │   │   │   ├── e2e-sts
+│   │   │   │   │   │   └── values.yaml
+│   │   │   │   │   ├── payments-api
+│   │   │   │   │   │   └── values.yaml
+│   │   │   │   │   └── report-cron
+│   │   │   │   │       └── values.yaml
+│   │   │   │   ├── prod
+│   │   │   │   │   ├── payments-api
+│   │   │   │   │   │   └── values.yaml
+│   │   │   │   │   └── report-cron
+│   │   │   │   │       └── values.yaml
+│   │   │   │   └── staging
+│   │   │   │       ├── payments-api
+│   │   │   │       │   └── values.yaml
+│   │   │   │       └── report-cron
+│   │   │   │           └── values.yaml
+│   │   │   ├── h-new-app
+│   │   │   │   ├── dev
+│   │   │   │   │   └── e2e-hello
+│   │   │   │   │       └── values.yaml
+│   │   │   │   ├── prod
+│   │   │   │   │   └── e2e-hello
+│   │   │   │   │       └── values.yaml
+│   │   │   │   └── staging
+│   │   │   │       └── e2e-hello
+│   │   │   │           └── values.yaml
+│   │   │   ├── ingress-nginx-values.yaml
+│   │   │   ├── kind-config.yaml
+│   │   │   ├── orders-api.secrets-dev.template.yaml
+│   │   │   ├── overlays
+│   │   │   │   ├── deploy
+│   │   │   │   │   ├── common.yaml
+│   │   │   │   │   ├── debug-tools.yaml
+│   │   │   │   │   ├── orders-api.yaml
+│   │   │   │   │   ├── payments-api.yaml
+│   │   │   │   │   └── report-cron.yaml
+│   │   │   │   └── dry-run
+│   │   │   │       └── common.yaml
+│   │   │   ├── state-values.chart-1.0.0.yaml
+│   │   │   ├── state-values.chart-1.1.0.yaml
+│   │   │   └── state-values.yaml
+│   │   └── sops
+│   │       ├── README.md
+│   │       ├── expectations.yaml
+│   │       └── secrets.template.yaml
+│   ├── phase-3.3
+│   │   ├── bootstrap-vap
+│   │   │   ├── README.md
+│   │   │   ├── cases
+│   │   │   │   ├── N-KS-01.yaml
+│   │   │   │   ├── N-KS-02.yaml
+│   │   │   │   ├── N-KS-03.yaml
+│   │   │   │   ├── N-KS-04.yaml
+│   │   │   │   ├── N-KS-05.yaml
+│   │   │   │   ├── N-KS-06.yaml
+│   │   │   │   ├── N-KS-07.yaml
+│   │   │   │   ├── N-KS-08.yaml
+│   │   │   │   ├── N-KS-09.yaml
+│   │   │   │   ├── N-KS-10.yaml
+│   │   │   │   ├── N-KS-11.yaml
+│   │   │   │   ├── N-NS-01.yaml
+│   │   │   │   ├── N-NS-02.yaml
+│   │   │   │   ├── N-NS-03.yaml
+│   │   │   │   ├── N-NS-04.yaml
+│   │   │   │   ├── N-NS-05.yaml
+│   │   │   │   ├── N-NS-06.yaml
+│   │   │   │   ├── N-NS-08.yaml
+│   │   │   │   ├── N-NS-09.yaml
+│   │   │   │   ├── N-NS-10.yaml
+│   │   │   │   ├── N-NS-11.yaml
+│   │   │   │   ├── N-RB-01.yaml
+│   │   │   │   ├── N-RB-02.yaml
+│   │   │   │   ├── N-RB-03.yaml
+│   │   │   │   ├── N-RB-04.yaml
+│   │   │   │   ├── N-RB-05.yaml
+│   │   │   │   ├── N-RB-06.yaml
+│   │   │   │   ├── N-WL-01.yaml
+│   │   │   │   ├── N-WL-02.yaml
+│   │   │   │   ├── N-WL-03.yaml
+│   │   │   │   ├── N-WL-04.yaml
+│   │   │   │   ├── N-WL-05.yaml
+│   │   │   │   ├── N-WL-06.yaml
+│   │   │   │   ├── N-WL-07.yaml
+│   │   │   │   ├── N-WL-08.yaml
+│   │   │   │   ├── N-WL-09.yaml
+│   │   │   │   ├── N-WL-10.yaml
+│   │   │   │   ├── P-KS-cert-manager-cainjector_leaderelection.yaml
+│   │   │   │   ├── P-KS-cert-manager_leaderelection.yaml
+│   │   │   │   ├── P-NS-07.yaml
+│   │   │   │   ├── P-NSINFRA-Namespace---cert-manager.yaml
+│   │   │   │   ├── P-NSINFRA-Namespace---external-dns.yaml
+│   │   │   │   ├── P-NSINFRA-Namespace---external-secrets.yaml
+│   │   │   │   ├── P-NSINFRA-Namespace---ingress-nginx.yaml
+│   │   │   │   ├── P-NSINFRA-Namespace---monitoring.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-cert-manager-kp-deployer-apply.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-cert-manager-kp-deployer-plan.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-external-dns-kp-deployer-apply.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-external-dns-kp-deployer-plan.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-external-secrets-kp-deployer-apply.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-external-secrets-kp-deployer-plan.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-apply.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-plan.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-monitoring-kp-deployer-apply.yaml
+│   │   │   │   ├── P-NSINFRA-RoleBinding-monitoring-kp-deployer-plan.yaml
+│   │   │   │   ├── P-WL-11.yaml
+│   │   │   │   ├── P-WL-12.yaml
+│   │   │   │   ├── P-WL-cert-manager-Deployment-cert-manager-cainjector.yaml
+│   │   │   │   ├── P-WL-cert-manager-Deployment-cert-manager-webhook.yaml
+│   │   │   │   ├── P-WL-cert-manager-Deployment-cert-manager.yaml
+│   │   │   │   ├── P-WL-cert-manager-Job-cert-manager-startupapicheck.yaml
+│   │   │   │   ├── P-WL-external-dns-Deployment-external-dns.yaml
+│   │   │   │   ├── P-WL-external-secrets-Deployment-external-secrets-cert-controller.yaml
+│   │   │   │   ├── P-WL-external-secrets-Deployment-external-secrets-webhook.yaml
+│   │   │   │   ├── P-WL-external-secrets-Deployment-external-secrets.yaml
+│   │   │   │   ├── P-WL-ingress-nginx-Deployment-ingress-nginx-controller.yaml
+│   │   │   │   ├── P-WL-ingress-nginx-Job-ingress-nginx-admission-create.yaml
+│   │   │   │   ├── P-WL-ingress-nginx-Job-ingress-nginx-admission-patch.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-DaemonSet-kube-prometheus-stack-prometheus-node-exporter.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-grafana.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-kube-state-metrics.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-operator.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-create.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-patch.yaml
+│   │   │   │   ├── P-WL-kube-prometheus-stack-Pod-kube-prometheus-stack-grafana-test.yaml
+│   │   │   │   └── S-ADMIN-01.yaml
+│   │   │   ├── cases.tsv
+│   │   │   ├── ctx
+│   │   │   │   ├── user-admin.yaml
+│   │   │   │   ├── user-deploy.yaml
+│   │   │   │   ├── user-infra.yaml
+│   │   │   │   └── values.yaml
+│   │   │   ├── gen_cases.py
+│   │   │   ├── policy
+│   │   │   │   ├── kp-boundary-k8s-cluster-infra.yaml
+│   │   │   │   └── kp-boundary-k8s-deploy.yaml
+│   │   │   ├── results-baseline-policy.tsv
+│   │   │   ├── results-staging-summary.txt
+│   │   │   └── results.tsv
+│   │   ├── connectivity
+│   │   │   ├── 00-topology.yaml
+│   │   │   ├── 10-netpol-deny-ingress.yaml
+│   │   │   └── 20-netpol-allow-client.yaml
+│   │   └── vap-warn-audit
+│   │       └── bindings-warn-audit.yaml
+│   ├── policy-vap
+│   │   ├── __pycache__
+│   │   │   ├── gen_policies.cpython-315.pyc
+│   │   │   └── harness.cpython-315.pyc
+│   │   ├── expected-results.dev.md
+│   │   ├── expected-results.staging.md
+│   │   ├── fixtures
+│   │   │   ├── crds
+│   │   │   │   ├── alertmanagers.yaml
+│   │   │   │   ├── prometheusagents.yaml
+│   │   │   │   ├── prometheuses.yaml
+│   │   │   │   └── thanosrulers.yaml
+│   │   │   ├── old-crd-certificates.cert-manager.io.json
+│   │   │   └── old-vwc-cert-manager-webhook.json
+│   │   ├── gen_policies.py
+│   │   ├── harness.py
+│   │   └── run.sh
+│   └── sops-age-roundtrip.sh
+└── tree.txt
+
+455 directories, 1358 files

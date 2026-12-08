@@ -1,0 +1,10 @@
+# K2: deviations from k8s-cluster-infra clusters/dev/infra/ingress-nginx/values.yaml, needed on kp-p31-disposable only
+# (layered AFTER the dev values file; provider-aws.yaml is NOT loaded: no AWS NLB here).
+controller:
+  ingressClassResource:
+    default: true          # request K2: default IngressClass (dev itself sets false; see FU-REPORT FU-9)
+  metrics:
+    serviceMonitor:
+      enabled: false       # no prometheus-operator CRD on this cluster (dev: true, via kube-prometheus-stack)
+  publishService:
+    enabled: false         # no LoadBalancer provider on minikube: Ingress status gets the node IP of the controller pod

@@ -1,0 +1,36 @@
+RENDER-FAILED
+Templating release=namespaces-infra, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/charts/universal-app
+in ./helmfile.yaml.gotmpl: command "/opt/homebrew/bin/helm" exited with non-zero status:
+
+PATH:
+  /opt/homebrew/bin/helm
+
+ARGS:
+  0: helm (4 bytes)
+  1: --kube-context (14 bytes)
+  2: CHANGEME-kube-context-dev (25 bytes)
+  3: template (8 bytes)
+  4: namespaces-infra (16 bytes)
+  5: /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/charts/universal-app (75 bytes)
+  6: --kube-version (14 bytes)
+  7: 1.30.0 (6 bytes)
+  8: --kube-context (14 bytes)
+  9: CHANGEME-kube-context-dev (25 bytes)
+  10: --namespace (11 bytes)
+  11: helmfile-infra (14 bytes)
+  12: --values (8 bytes)
+  13: /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/helmfile2095179312/helmfile-infra-namespaces-infra-values-8487bfdb85 (117 bytes)
+
+ERROR:
+  exit status 1
+
+EXIT STATUS
+  1
+
+STDERR:
+  Error: execution error at (universal-app/templates/extra-objects.yaml:44:4): universal-app: extraObjects[0] renders a Namespace (v1), a cluster-scoped kind; an application release creates only namespaced objects in its own namespace (cluster objects belong to the platform's infrastructure releases)
+  Use --debug flag to render out invalid YAML
+
+COMBINED OUTPUT:
+  Error: execution error at (universal-app/templates/extra-objects.yaml:44:4): universal-app: extraObjects[0] renders a Namespace (v1), a cluster-scoped kind; an application release creates only namespaced objects in its own namespace (cluster objects belong to the platform's infrastructure releases)
+  Use --debug flag to render out invalid YAML

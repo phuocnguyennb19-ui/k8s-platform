@@ -1,0 +1,13 @@
+env: dev
+kubeContext: fixture-dev
+clusterName: fixture-dev
+domain: dev.example.com
+awsRegion: ap-southeast-1
+kubeVersion: "1.30.0"
+apiVersions: [monitoring.coreos.com/v1]
+appChart:
+  chart: oci://registry.example.com/helm-charts/universal-app
+  version: 2.1.0
+helmDefaults: {wait: true, timeout: 600, createNamespace: false}
+podSecurity: {enforce: "", auditWarn: restricted}
+namespaces: {defaultDeny: false}

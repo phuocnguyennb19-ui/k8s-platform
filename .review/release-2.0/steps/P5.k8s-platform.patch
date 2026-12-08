@@ -1,0 +1,21 @@
+diff -ruN a/scripts/verify.sh b/scripts/verify.sh
+--- a/scripts/verify.sh
++++ b/scripts/verify.sh
+@@ -109,7 +109,16 @@
+   fi
+   CHART_SOURCE="oci"
+   if [[ -z "${APP_CHART:-}" && -d "charts/universal-app" ]]; then
+-    export APP_CHART="./charts/universal-app"
++    # The 4.x layout (helmfile.yaml.gotmpl, frozen for rollback) renders its namespaces release through extraObjects in
++    # app mode; universal-app >= 2.0.0 refuses that (D64). Use the repo chart only while it is 1.x; otherwise the
++    # operator passes APP_CHART=<a 1.x chart> explicitly, or the pinned OCI chart is used.
++    local major
++    major="$(awk '/^version:/ { split($2, v, "."); gsub(/["\047]/, "", v[1]); print v[1]; exit }' charts/universal-app/Chart.yaml)"
++    if [[ "${major}" =~ ^[0-9]+$ && "${major}" -lt 2 ]]; then
++      export APP_CHART="./charts/universal-app"
++    else
++      log "charts/universal-app is ${major}.x: not used for the 4.x layout (set APP_CHART to a 1.x chart to test it locally)"
++    fi
+   fi
+   if [[ -n "${APP_CHART:-}" ]]; then CHART_SOURCE="local:${APP_CHART}"; fi
+   REGISTRY_READY=0

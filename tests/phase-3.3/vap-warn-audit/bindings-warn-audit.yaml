@@ -1,0 +1,82 @@
+# Phase 3.3 Stage A: Warn+Audit bindings for the 9 deployable drafts in policy/vap-drafts. Disposable cluster only.
+# Switching to [Deny] is Stage B (separate approval).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-cabundle-only-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-cabundle-only
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-certmanager-solver-guard-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-certmanager-solver-guard
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-crd-guard-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-crd-guard
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-namespace-guard-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-namespace-guard
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-operator-cr-guard-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-operator-cr-guard
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-pod-security-infra-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-pod-security-infra
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-rbac-content-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-rbac-content
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-system-namespace-guard-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-system-namespace-guard
+  validationActions: [Warn, Audit]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kp-workload-identity-warn-audit
+  labels: {kp.test/phase: "3.3"}
+spec:
+  policyName: kp-workload-identity
+  validationActions: [Warn, Audit]

@@ -1,0 +1,32 @@
+# 12. StatefulSet: stable identity and one volume per replica (volumeClaimTemplates).
+image:
+  repository: ghcr.io/example/queue
+  tag: "2.4.0"
+deployment:
+  kind: StatefulSet
+  replicas: 3
+  podManagementPolicy: Parallel
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  ports:
+    - name: http
+      containerPort: 8080
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+  volumeMounts:
+    - name: data
+      mountPath: /data
+service:
+  enabled: true           # client Service; the headless `<fullname>-headless` is rendered automatically
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+podAntiAffinityPreset:
+  type: soft

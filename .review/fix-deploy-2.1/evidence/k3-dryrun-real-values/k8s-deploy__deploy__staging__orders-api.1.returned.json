@@ -1,0 +1,40 @@
+{
+    "apiVersion": "policy/v1",
+    "kind": "PodDisruptionBudget",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"policy/v1\",\"kind\":\"PodDisruptionBudget\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/component\":\"main\",\"app.kubernetes.io/instance\":\"orders-api\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"orders-api\",\"app.kubernetes.io/part-of\":\"shop\",\"app.kubernetes.io/version\":\"1.4.2\",\"environment\":\"staging\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"orders-api\",\"namespace\":\"kp-test\"},\"spec\":{\"maxUnavailable\":1,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/component\":\"main\",\"app.kubernetes.io/instance\":\"orders-api\",\"app.kubernetes.io/name\":\"orders-api\"}}}}\n"
+        },
+        "creationTimestamp": "2026-12-01T06:55:19Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/component": "main",
+            "app.kubernetes.io/instance": "orders-api",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "orders-api",
+            "app.kubernetes.io/part-of": "shop",
+            "app.kubernetes.io/version": "1.4.2",
+            "environment": "staging",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "orders-api",
+        "namespace": "kp-test",
+        "uid": "4cc698b6-f933-41db-8e7d-90ff953ce6fd"
+    },
+    "spec": {
+        "maxUnavailable": 1,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/component": "main",
+                "app.kubernetes.io/instance": "orders-api",
+                "app.kubernetes.io/name": "orders-api"
+            }
+        }
+    },
+    "status": {
+        "currentHealthy": 0,
+        "desiredHealthy": 0,
+        "disruptionsAllowed": 0,
+        "expectedPods": 0
+    }
+}

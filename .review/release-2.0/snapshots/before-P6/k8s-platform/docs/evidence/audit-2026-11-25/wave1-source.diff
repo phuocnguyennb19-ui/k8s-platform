@@ -1,0 +1,264 @@
+--- a/k8s-platform/scripts/verify.sh
++++ b/k8s-platform/scripts/verify.sh
+@@ -1,4 +1,6 @@
+ #!/usr/bin/env bash
++# SC2329: discovery cases run through "disc_${l}" (step_discovery); their helpers are only called from those cases.
++# shellcheck disable=SC2329
+ # Single entry point for every check of k8s-platform: chart, Helmfile logic and the values it deploys (local and CI).
+ # Runs from the k8s-platform checkout. Application data: DEPLOY_DIR (k8s-deploy deploy/<env>/<app>/); cluster config and
+ # infra: clusters/<env>/{config.yaml,infra/}
+@@ -125,7 +127,7 @@
+     return 1
+   fi
+   if [[ "${REGISTRY_READY}" -eq 0 && "${CI:-}" == "true" && -n "${AWS_ID_TOKEN:-}" ]]; then
+-    # shellcheck source=scripts/aws-oidc.sh
++    # shellcheck source=aws-oidc.sh
+     source "${SCRIPT_DIR}/aws-oidc.sh"
+     # verify.sh is read-only: it may run with a plan or chart-pull role, never an apply role.
+     if [[ -n "${HELMFILE_EXTRA_ARGS:-}" ]]; then
+@@ -207,7 +209,7 @@
+     yq '.' "${f}" >/dev/null 2>&1 || problems+=("${f#"${DEPLOY_DIR}"/}: not valid YAML")
+   done < <(find "${DEPLOY_DIR}/${env}" -type f -name '*.yaml' | sort)
+   if [[ ${#problems[@]} -gt 0 ]]; then record FAIL "${step}" "${problems[*]}"; return 0; fi
+-  want="$(find "${DEPLOY_DIR}/${env}" -mindepth 2 -maxdepth 2 -name values.yaml -exec dirname {} \; | xargs -n1 basename | LC_ALL=C sort | paste -s -d, -)"
++  want="$(find "${DEPLOY_DIR}/${env}" -mindepth 2 -maxdepth 2 -name values.yaml -exec dirname {} \; | while IFS= read -r d; do printf '%s\n' "${d##*/}"; done | LC_ALL=C sort | paste -s -d, -)"
+   if hf "${env}" -l group=apps list --output json >"${list_all}"; then
+     got="$(yq -p json -o yaml -r '[.[].name] | sort | join(",")' "${list_all}")"
+     [[ "${got}" == "${want}" ]] || problems+=("apps listed '${got}', directories '${want}'")
+@@ -216,8 +218,10 @@
+   fi
+   log "${step}: helmfile -e ${env} -l group=apps build (values only from DEPLOY_DIR/${env}/)"
+   if hf "${env}" -l group=apps build >"${state}" 2>/dev/null; then
++    # shellcheck disable=SC2016 # $n is a yq variable, not a shell expansion
+     foreign="$(DIR="${DEPLOY_DIR}/${env}/" yq ea -r '.releases[]? | .name as $n | ((.values // []) + (.secrets // []))[] | select(tag == "!!str") | select(test("^tests/fixtures/e2e/") | not) | select(startswith(strenv(DIR)) | not) | $n + ":" + .' "${state}" | { grep -v '^---$' || true; })" || foreign="yq-error"
+     local inline
++    # shellcheck disable=SC2016 # $n is a yq variable, not a shell expansion
+     inline="$(yq ea -r '.releases[]? | .name as $n | (.values // [])[] | select(tag == "!!map") | $n' "${state}" | { grep -v '^---$' || true; })" || inline="yq-error"
+     [[ -z "${foreign}" ]] || problems+=("values outside DEPLOY_DIR/${env}/: ${foreign//$'\n'/ }")
+     [[ -z "${inline}" ]] || problems+=("inline values (shared values are not allowed): ${inline//$'\n'/ }")
+@@ -623,7 +627,7 @@
+   if (cd scripts && shellcheck -x -s bash ./*.sh ../providers/*/provider.sh); then record PASS shellcheck "scripts/*.sh providers/*/provider.sh"; else record FAIL shellcheck "see log above"; fi
+ }
+ 
+-# --------------------------------------------------------# ---------------------------------------------------------------- discovery (auto-discovery behaviour)
++# ---------------------------------------------------------------- discovery (auto-discovery behaviour)
+ # Each case copies the platform (helmfile.yaml.gotmpl, schemas/, clusters/) into .verify/discovery/<case>/
+ # (never the real tree), lays <case>/platform/ over it when present, and runs helmfile there with
+ # DEPLOY_DIR=tests/fixtures/discovery/<case>/deploy (a complete deploy/ tree). Offline: --skip-deps (+ --skip-refresh),
+@@ -962,7 +966,7 @@
+   done
+ }
+ 
+--------- driver
++# ---------------------------------------------------------------- driver
+ all_steps() {
+   local e
+   for e in "${ENVS[@]}"; do printf '%s\n' "list:${e}" "lint:${e}" "template:${e}" "assert:${e}" "policy:${e}" "readiness:${e}" "placeholders:${e}" "infra:${e}"; done
+--- a/k8s-platform/scripts/ci-helmfile.sh
++++ b/k8s-platform/scripts/ci-helmfile.sh
+@@ -122,7 +122,7 @@
+     printf 'error: %s role ARN for %s is not defined by the job\n' "${MODE}" "${ENV_NAME}" >&2
+     exit 1
+   fi
+-  # shellcheck source=scripts/aws-oidc.sh
++  # shellcheck source=aws-oidc.sh
+   source "${SCRIPT_DIR}/aws-oidc.sh"
+   aws_oidc_setup "${expected_arn}"
+   aws_oidc_assert_role "${role_suffix}"
+--- a/k8s-platform/scripts/verify-chart.sh
++++ b/k8s-platform/scripts/verify-chart.sh
+@@ -80,7 +80,8 @@
+   if ! compgen -G "${RENDER_DIR}/*.yaml" >/dev/null; then
+     have helm || { skip_missing kubeconform helm "https://helm.sh/docs/intro/install/"; return 0; }
+     log "kubeconform: no renders in ${RENDER_DIR#"${REPO_ROOT}"/} -> RENDER_OUT=... bash ${CHART_DIR}/tests/validate.sh ${KUBERNETES_VERSION}"
+-    RENDER_OUT="${RENDER_DIR}" KUBERNETES_VERSION="${KUBERNETES_VERSION}" bash "${CHART_DIR}/tests/validate.sh" "${KUBERNETES_VERSION}" >/dev/null ||
++    local kube_version="${KUBERNETES_VERSION}"
++    RENDER_OUT="${RENDER_DIR}" KUBERNETES_VERSION="${kube_version}" bash "${CHART_DIR}/tests/validate.sh" "${kube_version}" >/dev/null ||
+       { record FAIL kubeconform "validate.sh failed while producing renders"; return 0; }
+   fi
+   local crds="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_REF}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+--- a/k8s-platform/scripts/e2e.sh
++++ b/k8s-platform/scripts/e2e.sh
+@@ -1,4 +1,7 @@
+ #!/usr/bin/env bash
++# SC2329: scenarios run through "scenario_${id}" (run_scenario), cleanup through `trap cleanup EXIT`; the helpers are
++# only called from those.
++# shellcheck disable=SC2329
+ # End-to-end test of the deploy/<env>/<app>/ data + universal-app on a TEMPORARY local cluster (ARCHITECTURE §8.2).
+ # Data: DEPLOY_DIR, else ../k8s-deploy/deploy next to this repo, else the sample tests/fixtures/deploy/.
+ # Writes <workspace>/.tmp/e2e/report.md.
+@@ -113,6 +116,7 @@
+   esac
+   SCN_ROWS=$((SCN_ROWS + 1))
+   printf '    [%s] %s: %s\n' "$2" "$1" "${ev}"
++  # shellcheck disable=SC2016 # backticks are Markdown code spans in the report, not command substitution
+   printf -- '- **%s** `%s`: %s\n' "$2" "$1" "${ev}" >>"${SCN_ROWS_FILE}"
+ }
+ 
+@@ -339,13 +343,16 @@
+     if [[ "${CLUSTER_ATTEMPTED}" -eq 1 ]]; then
+       log "deleting temp cluster ${CLUSTER} (${TOOL})" >&2
+       if [[ "${TOOL}" == "kind" ]]; then
++        # shellcheck disable=SC2016 # Markdown code span in the report
+         printf -- '- `kind delete cluster --name %s --kubeconfig %s`\n' "${CLUSTER}" "$(rel "${KUBECONFIG_PATH}")"
+         kind delete cluster --name "${CLUSTER}" --kubeconfig "${KUBECONFIG_PATH}" 2>&1 | sed 's/^/  /'
+       else
++        # shellcheck disable=SC2016 # Markdown code span in the report
+         printf -- '- `k3d cluster delete %s`\n' "${CLUSTER}"
+         k3d cluster delete "${CLUSTER}" 2>&1 | sed 's/^/  /'
+       fi
+       rm -f "${KUBECONFIG_PATH}"
++      # shellcheck disable=SC2016 # Markdown code spans/fence in the report
+       printf -- '- After delete, `%s` printed:\n\n```\n%s\n```\n' \
+         "$([[ ${TOOL} == kind ]] && echo 'kind get clusters' || echo 'k3d cluster list')" "$(cluster_list)"
+       if cluster_list | grep -q "${CLUSTER}"; then
+@@ -380,10 +387,10 @@
+     (umask 077 && k3d kubeconfig get "${CLUSTER}" >"${KUBECONFIG_PATH}") || return 1
+   fi
+   guard_context
+-  local nodes n i=0 zones="a b c"
++  local nodes n i=0 zones=(a b c)
+   nodes="$(cap kc get nodes -l '!node-role.kubernetes.io/control-plane' -o name)" || return 1
+   for n in ${nodes}; do
+-    set -- ${zones}
++    set -- "${zones[@]}"
+     shift $((i % 3))
+     x kc label "${n}" "topology.kubernetes.io/zone=e2e-zone-$1" --overwrite || return 1
+     i=$((i + 1))
+@@ -441,6 +448,7 @@
+ }
+ 
+ insecure_containers() { # rendered file -> containers not runAsNonRoot + readOnlyRootFilesystem
++  # shellcheck disable=SC2016 # $p is a yq variable, not a shell expansion
+   yq ea -r '.. | select(tag == "!!map" and has("containers")) | . as $p
+     | ((.containers // []) + (.initContainers // []))[]
+     | select(((.securityContext.runAsNonRoot // $p.securityContext.runAsNonRoot // false) != true)
+@@ -492,6 +500,7 @@
+ pods_problems() { # namespace -> lines for pods not Ready or in CrashLoopBackOff (Succeeded pods ignored)
+   local f="${E2E_DIR}/pods.json"
+   kc -n "$1" get pods -o json >"${f}" 2>>"${SCN_LOG}" || { echo "$1: get pods failed"; return 0; }
++  # shellcheck disable=SC2016 # $crash/$ready are yq variables, not shell expansions
+   yq -p json -r '.items[] | select(.status.phase != "Succeeded")
+     | ([(.status.containerStatuses // [])[] | select(.state.waiting.reason == "CrashLoopBackOff")] | length) as $crash
+     | ([(.status.conditions // [])[] | select(.type == "Ready" and .status == "True")] | length) as $ready
+@@ -1005,6 +1014,7 @@
+       printf '```\n\n'
+     fi
+     cat "${SCN_ROWS_FILE}"
++    # shellcheck disable=SC2016 # Markdown code span in the report
+     if [[ -s "${SCN_LOG}" ]]; then printf '\nLog: `%s`\n' "$(rel "${SCN_LOG}")"; fi
+   } >>"${DETAILS}"
+ }
+--- a/k8s-platform/scripts/validate-repo.sh
++++ b/k8s-platform/scripts/validate-repo.sh
+@@ -8,7 +8,9 @@
+ #     yamllint      YAML syntax/style of the repo (ci/yamllint.yaml of k8s-platform; *.gotmpl excluded)
+ #     sops          every secrets file is SOPS-encrypted (sops.mac + ENC[...] under data/stringData)
+ #     schema:<env>  helmfile parses environments/<env>.yaml (schema, ownership, discovery) -> `helmfile list`
+-#     placeholders:<env>  CHANGEME- left in environments/<env>.yaml: FAIL for prod, WARN otherwise
++#     placeholders:<env>  CHANGEME left in the files deployed for <env>: environments/<env>.yaml, deploy/<env>/,
++#                   services/<env>/, clusters/<env>/, rbac/<env>.yaml (those that exist; SOPS secrets files skipped).
++#                   FAIL for prod, WARN otherwise. Reports file:line only, never the line content.
+ #     template:<env> helmfile template, one directory per release (.validate/rendered/<env>/<release>.yaml)
+ #     kubeconform:<env> rendered manifests against Kubernetes <kubeVersion> schemas (+ CRDs catalog, network)
+ #     policy:<env>  Kyverno (policy/kyverno of k8s-platform) on every release except namespaces-*; namespaces-*
+@@ -111,15 +113,41 @@
+   fi
+ }
+ 
++# Env-scoped paths a repository deploys for <env>, only those present in this repo (audit 2026-11-25, CI-08):
++# environments/<env>.yaml (every repo), deploy/<env>/ (k8s-deploy), services/<env>/ (k8s-platform-service),
++# clusters/<env>/ and rbac/<env>.yaml (k8s-cluster-infra).
++placeholder_paths() { # env
++  local p
++  for p in "environments/$1.yaml" "deploy/$1" "services/$1" "clusters/$1" "rbac/$1.yaml"; do
++    if [[ -e "${p}" ]]; then printf '%s\n' "${p}"; fi
++  done
++}
++
++# SOPS secrets files are skipped: their values are ciphertext and are not read here. Any line containing CHANGEME
++# counts, comments included (fails closed). grep errors fail the step instead of passing it.
+ step_placeholders() { # env
+-  local n
+-  n="$(grep -c 'CHANGEME' "environments/$1.yaml" || true)"
+-  if [[ "${n}" -eq 0 ]]; then
+-    record PASS "placeholders:$1" "none"
+-  elif [[ "$1" == "prod" ]]; then
+-    record FAIL "placeholders:$1" "${n} CHANGEME line(s) in environments/$1.yaml"
++  local p f paths=() files=() hits rc=0 n where
++  while IFS= read -r p; do paths+=("${p}"); done < <(placeholder_paths "$1")
++  while IFS= read -r f; do files+=("${f}"); done < <(find "${paths[@]}" -type f ! -name secrets.yaml ! -name 'secrets.*.enc.yaml' | LC_ALL=C sort)
++  if [[ ${#files[@]} -eq 0 ]]; then
++    record FAIL "placeholders:$1" "no files found in ${paths[*]}"
++    return 0
++  fi
++  hits="$(grep -nH 'CHANGEME' "${files[@]}")" || rc=$?
++  if [[ "${rc}" -gt 1 ]]; then
++    record FAIL "placeholders:$1" "grep failed (rc=${rc}) on ${paths[*]}"
++    return 0
++  fi
++  if [[ -z "${hits}" ]]; then
++    record PASS "placeholders:$1" "none in ${paths[*]}"
++    return 0
++  fi
++  n="$(grep -c . <<<"${hits}")"
++  where="$(cut -d: -f1,2 <<<"${hits}" | awk -F: '{ l[$1] = ($1 in l) ? l[$1] "," $2 : $2 } END { for (f in l) print f ":" l[f] }' | LC_ALL=C sort | paste -s -d' ' -)"
++  if [[ "$1" == "prod" ]]; then
++    record FAIL "placeholders:$1" "${n} CHANGEME line(s): ${where}"
+   else
+-    record WARN "placeholders:$1" "${n} CHANGEME line(s) in environments/$1.yaml (blocks deploy, not render)"
++    record WARN "placeholders:$1" "${n} CHANGEME line(s): ${where} (blocks deploy, not render)"
+   fi
+ }
+ 
+--- a/k8s-cluster-infra/CODEOWNERS
++++ b/k8s-cluster-infra/CODEOWNERS
+@@ -16,3 +16,9 @@
+ /environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /clusters/prod/                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ /namespaces/prod.yaml               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
++
++# RBAC/VAP fence (platform-rbac, platform-vap, per-env allowlists such as tokenRequestRoles): applied only by the
++# cluster admin (bootstrap tiers), so code review is the last check before it reaches a cluster (audit 2026-11-25, N8).
++# Keep /rbac/prod.yaml after /rbac/: last matching pattern wins.
++/rbac/                              @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/rbac/prod.yaml                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security @CHANGEME-gitlab-group/prod-approvers
+--- a/k8s-deploy/CODEOWNERS
++++ b/k8s-deploy/CODEOWNERS
+@@ -14,7 +14,10 @@
+ /policies/                          @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
+ /helmfile.yaml.gotmpl               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /schemas/                           @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+-/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
++# environments/<env>.yaml sets the RoleBinding subjects (rbac.applyGroup/planGroup), Pod Security and default-deny of
++# the app namespaces: security reviews every env (audit 2026-11-25, N8). Keep prod.yaml after /environments/.
++/environments/                      @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ 
+ # Application data. Teams own their app directories (add lines per app); prod and security-sensitive files need approvers.
+ /deploy/prod/                       @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+--- a/k8s-platform-service/CODEOWNERS
++++ b/k8s-platform-service/CODEOWNERS
+@@ -9,7 +9,10 @@
+ /CODEOWNERS                         @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
+ /helmfile.yaml.gotmpl               @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /schemas/                           @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+-/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
++# environments/<env>.yaml sets the RoleBinding subjects (rbac.applyGroup/planGroup), Pod Security and default-deny of
++# the service namespaces: security reviews every env (audit 2026-11-25, N8). Keep prod.yaml after /environments/.
++/environments/                      @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
++/environments/prod.yaml             @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers @CHANGEME-gitlab-group/security
+ 
+ /services/prod/                     @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/prod-approvers
+ /services/*/*/secrets.yaml          @CHANGEME-gitlab-group/platform @CHANGEME-gitlab-group/security
+--- /dev/null
++++ b/k8s-platform/.shellcheckrc
+@@ -0,0 +1,8 @@
++# ShellCheck configuration for scripts/ and providers/ (CI job `shellcheck` = scripts/verify.sh step `shellcheck`,
++# which runs `cd scripts && shellcheck -x -s bash ./*.sh ../providers/*/provider.sh`).
++#
++# Resolve `# shellcheck source=<file>` directives relative to the script's own directory, so the result is the same
++# whether ShellCheck runs from scripts/, from the repo root or from an editor hook (audit 2026-11-25, CI-02 / SC1091).
++#
++# No check is disabled here on purpose: suppressions live next to the code they cover, each with its reason.
++source-path=SCRIPTDIR

@@ -1,0 +1,408 @@
+#!/usr/bin/env bash
+# Offline validation of the universal-app chart: lint, render every example on
+# several Kubernetes versions, check failure paths, and (when kubeconform is
+# installed) validate rendered manifests against the Kubernetes OpenAPI schemas.
+# Usage: tests/validate.sh [kube-version ...]   (default: 1.30.0 1.30.14 1.37.3 = the chart's minimum, the highest
+# version of a real platform cluster, the newest version with kubeconform schemas; chart 2.0.0, D64)
+# RENDER_OUT=<dir>: also keep the renders made for KUBERNETES_VERSION (default 1.30.0) as <dir>/<name>.yaml
+# (CI: input of the kubeconform job, scripts/verify-chart.sh --only kubeconform).
+set -euo pipefail
+
+CHART_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VERSIONS=("$@")
+[[ ${#VERSIONS[@]} -gt 0 ]] || VERSIONS=(1.30.0 1.30.14 1.37.3)
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+fails=0
+[[ -z "${RENDER_OUT:-}" ]] || mkdir -p "$RENDER_OUT"
+
+pass() { printf 'PASS %s\n' "$1"; }
+fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
+
+# Examples may use CRD-backed objects (HTTPRoute, ServiceMonitor): render them as on a cluster that serves those APIs.
+CRD_APIS=(--api-versions gateway.networking.k8s.io/v1 --api-versions monitoring.coreos.com/v1)
+
+# 1. Lint with the defaults and with every example.
+if helm lint "$CHART_DIR" >"$OUT/lint.log" 2>&1; then pass "lint defaults"; else fail "lint defaults"; cat "$OUT/lint.log"; fi
+for f in "$CHART_DIR"/examples/*.yaml; do
+  name="$(basename "$f" .yaml)"
+  # helm lint has no --api-versions: an example that needs a CRD API fails here on purpose and is covered by step 2.
+  if helm lint "$CHART_DIR" -f "$f" >"$OUT/lint.log" 2>&1; then pass "lint $name"
+  elif grep -q 'which the target cluster does not serve' "$OUT/lint.log"; then pass "lint $name (needs a CRD API: checked by template)"
+  else fail "lint $name"; cat "$OUT/lint.log"; fi
+done
+
+# 2. Render the defaults and every example on each Kubernetes version.
+has_kubeconform=false
+command -v kubeconform >/dev/null 2>&1 && has_kubeconform=true
+for v in "${VERSIONS[@]}"; do
+  for f in default "$CHART_DIR"/examples/*.yaml; do
+    name="$(basename "$f" .yaml)"
+    args=()
+    [[ "$f" == default ]] || args=(-f "$f")
+    manifest="$OUT/$name-$v.yaml"
+    # ${args[@]+...} keeps bash 3.2 (macOS) happy with an empty array under set -u.
+    if ! helm template demo "$CHART_DIR" -n demo --kube-version "$v" "${CRD_APIS[@]}" ${args[@]+"${args[@]}"} >"$manifest" 2>"$OUT/err.log"; then
+      fail "template $name k8s-$v"; cat "$OUT/err.log"; continue
+    fi
+    if [[ -n "${RENDER_OUT:-}" && "$v" == "${KUBERNETES_VERSION:-1.30.0}" ]]; then cp "$manifest" "$RENDER_OUT/$name.yaml"; fi
+    # Go's printing of a nil value: a null slipped through to the manifest (R-01).
+    if grep -q '<nil>' "$manifest"; then fail "no <nil> in $name k8s-$v"; grep -n '<nil>' "$manifest"; fi
+    if $has_kubeconform; then
+      # CRD-backed objects from extraObjects have no built-in schema; skip them.
+      if kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version "$v" "$manifest" >"$OUT/kc.log" 2>&1; then
+        pass "template+kubeconform $name k8s-$v"
+      else
+        fail "kubeconform $name k8s-$v"; cat "$OUT/kc.log"
+      fi
+    else
+      pass "template $name k8s-$v"
+    fi
+  done
+done
+$has_kubeconform || echo "SKIP kubeconform (not installed: brew install kubeconform)"
+
+# 3. Invalid values must fail with a clear message.
+expect_fail() {
+  local label="$1" pattern="$2"; shift 2
+  if helm template demo "$CHART_DIR" "$@" >/dev/null 2>"$OUT/err.log"; then
+    fail "$label (rendered, expected an error)"
+  elif grep -q -- "$pattern" "$OUT/err.log"; then
+    pass "$label"
+  else
+    fail "$label (wrong error)"; cat "$OUT/err.log"
+  fi
+}
+expect_fail "schema: unknown key"           "additional properties 'replicaz'" --set deployment.replicaz=1
+expect_fail "schema: bad service type"      "service/type"                    --set service.type=Foo
+expect_fail "cronjob without schedule"      "schedule"                        --set 'cronJobs.x.command={a}'
+expect_fail "ingress without service"       "needs service.enabled"           --set ingress.enabled=true --set 'ingress.hosts[0].host=a'
+expect_fail "image without tag"             "needs a tag or a digest"         --set image.tag=
+expect_fail "cronjob name over 52 chars"    "the limit for this object is 52" --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --set 'cronJobs.backup.schedule=0 1 * * *'
+expect_fail "rbac without rules"            "needs rbac.rules"                --set rbac.create=true
+expect_fail "kubernetes below 1.30"         "incompatible with Kubernetes"    --kube-version 1.29.15
+expect_fail "duplicate container name"      'container name "x" is used twice' --set 'extraInitContainers[0].name=x' --set 'extraInitContainers[0].image=a:1' --set 'deployment.initContainers[0].name=x' --set 'deployment.initContainers[0].image=b:1'
+expect_fail "sidecar named app"             'container name "app" is used twice' --set 'extraContainers[0].name=app' --set 'extraContainers[0].image=a:1'
+expect_fail "init container without name"   "needs a name"                    --set 'extraInitContainers[0].image=a:1'
+expect_fail "schema: inheritExtraContainers" "inheritExtraContainers"         --set deployment.inheritExtraContainers=maybe
+# null is a removal, never a value (R-01): the shared env rejects it in the schema, a workload env only for a shared key.
+expect_fail "schema: shared env null"       "at '/env/A'"                     --set-json 'env={"A":null}'
+expect_fail "shared env null without schema" "env.A is null: set a value"     --skip-schema-validation --set-json 'env={"A":null}'
+expect_fail "schema: env {value: null}"     "at '/env/A/value'"               --set-json 'env={"A":{"value":null}}'
+expect_fail "schema: env empty object"      "at '/env/A'"                     --set-json 'env={"A":{}}'
+expect_fail "schema: env empty valueFrom"   "at '/env/A'"                     --set-json 'env={"A":{"valueFrom":{}}}'
+expect_fail "main env null, no shared key"  "env.B is null in main"           --set-json 'deployment.env={"B":null}'
+expect_fail "worker env null, no shared key" "env.B is null in worker-w"      --set-json 'workers={"w":{"command":["a"],"env":{"B":null}}}'
+expect_fail "job env null, no shared key"   "env.B is null in job-j"          --set-json 'jobs={"j":{"command":["a"],"env":{"B":null}}}'
+expect_fail "cronjob env null, no shared key" "env.B is null in cronjob-c"    --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"],"env":{"B":null}}}'
+expect_fail "servicemonitor without CRD"    "needs API monitoring.coreos.com/v1" --set service.enabled=true --set serviceMonitor.enabled=true
+expect_fail "bad anti-affinity preset"      "podAntiAffinityPreset"           --set podAntiAffinityPreset.type=medium
+expect_fail "httproute without CRD"         "needs API gateway.networking.k8s.io/v1" --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw'
+expect_fail "autoscaling a DaemonSet"       "cannot target a DaemonSet"       --set deployment.kind=DaemonSet --set autoscaling.enabled=true
+expect_fail "extraPodSpec on a chart field"  "extraPodSpec.containers is managed by the chart" --set 'extraPodSpec.containers[0].name=x'
+expect_fail "statefulset name over 52 chars" "the limit for this object is 52" --set deployment.kind=StatefulSet --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+expect_fail "block persistence with subPath" "subPath cannot be used with persistence.volumeMode: Block" --set persistence.enabled=true --set persistence.volumeMode=Block --set persistence.subPath=x
+expect_fail "schema: volumeDevices without devicePath" "devicePath" --set 'deployment.volumeDevices[0].name=x'
+# Typos in security, probe and resource fields would otherwise be dropped by the API server with only a warning.
+expect_fail "schema: securityContext typo"  "readOnlyRootFileSystem"          --set securityContext.readOnlyRootFileSystem=true
+expect_fail "schema: podSecurityContext typo" "runAsNonroot"                  --set podSecurityContext.runAsNonroot=true
+expect_fail "schema: probe typo"            "intialDelaySeconds"              --set deployment.livenessProbe.intialDelaySeconds=5
+expect_fail "schema: resources typo"        "request"                         --set deployment.resources.request.cpu=1
+expect_fail "schema: lifecycle typo"        "preStopp"                        --set 'workers.w.lifecycle.preStopp.sleep.seconds=1'
+expect_fail "schema: ingress class not RFC 1123" "className"                   --set ingress.className=My_Class
+expect_fail "worker service without ports" "needs at least one port"         --set 'workers.w.command={a}' --set workers.w.service.enabled=true
+expect_fail "Recreate on a StatefulSet"     "strategy.type Recreate is not valid for a StatefulSet" --set deployment.kind=StatefulSet --set deployment.strategy.type=Recreate
+expect_fail "OnDelete on a Deployment"      "strategy.type OnDelete is not valid for a Deployment"  --set deployment.strategy.type=OnDelete
+expect_fail "worker Service named headless" "reuse the name of the StatefulSet headless Service" --set deployment.kind=StatefulSet --set 'workers.headless.command={a}' --set workers.headless.service.enabled=true --set 'workers.headless.service.ports[0].name=m' --set 'workers.headless.service.ports[0].port=9'
+expect_fail "clusterRoles same binding name" "already used"                   --set rbac.create=true --set 'rbac.clusterRoles={system:view,system-view}'
+expect_fail "StatefulSet field on a Deployment" "deployment.serviceName needs deployment.kind: StatefulSet" --set deployment.serviceName=x
+expect_fail "progressDeadline on a StatefulSet" "progressDeadlineSeconds needs deployment.kind: Deployment" --set deployment.kind=StatefulSet --set deployment.progressDeadlineSeconds=60
+# 1.5.0 C1: extraPodSpec is an allowlist on every workload path; hostPath and pod-bearing extraObjects fail.
+NOT_ALLOWED="is not allowed in"
+expect_fail "extraPodSpec nodeName (shared)"          "extraPodSpec.nodeName $NOT_ALLOWED main"          --set-json 'extraPodSpec={"nodeName":"n1"}'
+expect_fail "extraPodSpec schedulerName (deployment)" "extraPodSpec.schedulerName $NOT_ALLOWED main"     --set-json 'deployment.extraPodSpec={"schedulerName":"s"}'
+expect_fail "extraPodSpec hostNetwork (worker)"       "extraPodSpec.hostNetwork $NOT_ALLOWED worker-w"   --set-json 'workers={"w":{"command":["a"],"extraPodSpec":{"hostNetwork":true}}}'
+expect_fail "extraPodSpec hostPID (job)"              "extraPodSpec.hostPID $NOT_ALLOWED job-j"          --set-json 'jobs={"j":{"command":["a"],"extraPodSpec":{"hostPID":true}}}'
+expect_fail "extraPodSpec hostIPC (cronjob)"          "extraPodSpec.hostIPC $NOT_ALLOWED cronjob-c"      --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"],"extraPodSpec":{"hostIPC":true}}}'
+expect_fail "extraPodSpec hostUsers"                  "extraPodSpec.hostUsers $NOT_ALLOWED"              --set-json 'extraPodSpec={"hostUsers":false}'
+expect_fail "extraPodSpec serviceAccount alias"       "extraPodSpec.serviceAccount is managed by the chart; set it through its own value instead (serviceAccount.name or <workload>.serviceAccountName)" --set-json 'extraPodSpec={"serviceAccount":"other"}'
+expect_fail "extraPodSpec serviceAccountName names its key" "(serviceAccount.name or <workload>.serviceAccountName)" --set-json 'deployment.extraPodSpec={"serviceAccountName":"other"}'
+expect_fail "extraPodSpec runtimeClassName"           "extraPodSpec.runtimeClassName $NOT_ALLOWED"       --set-json 'extraPodSpec={"runtimeClassName":"gvisor"}'
+expect_fail "extraPodSpec shareProcessNamespace"      "extraPodSpec.shareProcessNamespace $NOT_ALLOWED"  --set-json 'deployment.extraPodSpec={"shareProcessNamespace":true}'
+expect_fail "extraPodSpec ephemeralContainers"        "extraPodSpec.ephemeralContainers $NOT_ALLOWED"    --set-json 'extraPodSpec={"ephemeralContainers":[{"name":"x","image":"a:1"}]}'
+expect_fail "extraPodSpec preemptionPolicy"           "extraPodSpec.preemptionPolicy $NOT_ALLOWED"       --set-json 'extraPodSpec={"preemptionPolicy":"Never"}'
+expect_fail "extraPodSpec schedulingGates"            "extraPodSpec.schedulingGates $NOT_ALLOWED"        --set-json 'extraPodSpec={"schedulingGates":[{"name":"g"}]}'
+expect_fail "extraPodSpec resourceClaims"             "extraPodSpec.resourceClaims $NOT_ALLOWED"         --set-json 'extraPodSpec={"resourceClaims":[{"name":"g","resourceClaimName":"g"}]}'
+expect_fail "extraPodSpec os/overhead"                "extraPodSpec.os $NOT_ALLOWED"                     --set-json 'extraPodSpec={"os":{"name":"linux"},"overhead":{"cpu":"1"}}'
+expect_fail "extraPodSpec volumes names its key"      "(volumes, extraVolumes or <workload>.volumes)"   --set-json 'extraPodSpec={"volumes":[]}'
+expect_fail "extraPodSpec on a StatefulSet"           "extraPodSpec.hostNetwork $NOT_ALLOWED main"       --set deployment.kind=StatefulSet --set-json 'deployment.extraPodSpec={"hostNetwork":true}'
+expect_fail "extraPodSpec on a DaemonSet"             "extraPodSpec.nodeName $NOT_ALLOWED main"          --set deployment.kind=DaemonSet --set-json 'extraPodSpec={"nodeName":"n1"}'
+expect_fail "extraPodSpec guard without schema"       "extraPodSpec.hostNetwork $NOT_ALLOWED"            --skip-schema-validation --set-json 'extraPodSpec={"hostNetwork":true}'
+HOSTPATH='[{"name":"h","hostPath":{"path":"/"}}]'
+expect_fail "hostPath in volumes"                     'volume "h" of main is a hostPath volume'          --set-json "volumes=$HOSTPATH"
+expect_fail "hostPath in extraVolumes"                'volume "h" of main is a hostPath volume'          --set-json "extraVolumes=$HOSTPATH"
+expect_fail "hostPath in worker volumes"              'volume "h" of worker-w is a hostPath volume'      --set-json "workers={\"w\":{\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
+expect_fail "hostPath in job volumes"                 'volume "h" of job-j is a hostPath volume'         --set-json "jobs={\"j\":{\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
+expect_fail "hostPath in cronjob volumes"             'volume "h" of cronjob-c is a hostPath volume'     --set-json "cronJobs={\"c\":{\"schedule\":\"0 1 * * *\",\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
+expect_fail "hostPath in a DaemonSet"                 'volume "h" of main is a hostPath volume'          --set deployment.kind=DaemonSet --set-json "deployment.volumes=$HOSTPATH"
+expect_fail "extraObjects Pod (map)"                  "extraObjects\[0\] renders a Pod"                  --set-json 'extraObjects=[{"apiVersion":"v1","kind":"Pod","metadata":{"name":"x"}}]'
+expect_fail "extraObjects DaemonSet (string, 2nd doc)" "extraObjects\[1\] renders a DaemonSet"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"a"}},"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b}\n---\napiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: c}"]'
+expect_fail "extraObjects Deployment in a List"       "extraObjects\[0\] renders a Deployment"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"x"}}]}]'
+expect_fail "extraObjects Job via tpl"                "extraObjects\[0\] renders a Job"                  --set-json 'extraObjects=["apiVersion: batch/v1\nkind: {{ \"Job\" }}\nmetadata: {name: x}"]'
+# 2.0.0 C1: extraObjects is an allowlist of kinds. App mode (default): namespaced app kinds in the release namespace only.
+eo() { printf 'extraObjects=[{"apiVersion":"%s","kind":"%s","metadata":{"name":"x"%s}%s}]' "$1" "$2" "${3:+,\"namespace\":\"$3\"}" "${4:-}"; }
+INFRA=(--set platform.extraObjects.mode=infrastructure)
+expect_fail "app mode: Namespace (cluster-scoped)"     "renders a Namespace (v1), a cluster-scoped kind"          --set-json "$(eo v1 Namespace)"
+expect_fail "app mode: PriorityClass (cluster-scoped)" "a cluster-scoped kind"                                     --set-json "$(eo scheduling.k8s.io/v1 PriorityClass)"
+expect_fail "app mode: ClusterIssuer (cluster-scoped)" "renders a ClusterIssuer (cert-manager.io/v1), a cluster-scoped kind" --set-json "$(eo cert-manager.io/v1 ClusterIssuer)"
+expect_fail "app mode: Role"                            "renders a Role (rbac.authorization.k8s.io/v1); an application gets RBAC from rbac.rules" --set-json "$(eo rbac.authorization.k8s.io/v1 Role)"
+expect_fail "app mode: RoleBinding"                     "renders a RoleBinding (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 RoleBinding)"
+expect_fail "app mode: ClusterRole"                     "renders a ClusterRole (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 ClusterRole)"
+expect_fail "app mode: ClusterRoleBinding"              "renders a ClusterRoleBinding (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 ClusterRoleBinding)"
+expect_fail "app mode: MutatingWebhookConfiguration"    "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 MutatingWebhookConfiguration)"
+expect_fail "app mode: ValidatingWebhookConfiguration"  "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingWebhookConfiguration)"
+expect_fail "app mode: ValidatingAdmissionPolicy"       "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy)"
+expect_fail "app mode: ValidatingAdmissionPolicyBinding" "webhooks and admission policies are platform objects"    --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingAdmissionPolicyBinding)"
+expect_fail "app mode: CustomResourceDefinition"        "CRDs are installed by the platform"                       --set-json "$(eo apiextensions.k8s.io/v1 CustomResourceDefinition)"
+expect_fail "app mode: KEDA ScaledJob (not listed)"     "renders a ScaledJob (keda.sh/v1alpha1), which is not in the extraObjects allowlist" --set-json "$(eo keda.sh/v1alpha1 ScaledJob)"
+expect_fail "app mode: Argo Rollout (not listed)"       "renders a Rollout (argoproj.io/v1alpha1), which is not in the extraObjects allowlist" --set-json "$(eo argoproj.io/v1alpha1 Rollout)"
+expect_fail "app mode: ConfigMap of another group"      "renders a ConfigMap (evil.example.com/v1), which is not in the extraObjects allowlist" --set-json "$(eo evil.example.com/v1 ConfigMap)"
+expect_fail "app mode: object without kind"             "renders a  (v1), which is not in the extraObjects allowlist" --set-json 'extraObjects=[{"apiVersion":"v1","metadata":{"name":"x"}}]'
+expect_fail "app mode: namespace of another release"    'renders a ConfigMap (v1) with metadata.namespace "other", but this release deploys to "default"' --set-json "$(eo v1 ConfigMap other)"
+expect_fail "app mode: other namespace via namespaceOverride" 'with metadata.namespace "demo", but this release deploys to "shop"' --set namespaceOverride=shop --set-json "$(eo v1 ConfigMap demo)"
+expect_fail "app mode: other namespace inside a List"   'renders a Secret (v1) with metadata.namespace "kube-system"' --set-json 'extraObjects=[{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","namespace":"kube-system"}}]}]'
+expect_fail "app mode: RBAC in a tpl string"            "renders a ClusterRoleBinding"                             --set-json 'extraObjects=["apiVersion: rbac.authorization.k8s.io/v1\nkind: {{ \"ClusterRoleBinding\" }}\nmetadata: {name: x}"]'
+expect_fail "service-account-token Secret (app)"        "kubernetes.io/service-account-token, which mints a long-lived" --set-json "$(eo v1 Secret '' ',"type":"kubernetes.io/service-account-token"')"
+expect_fail "service-account-token Secret (infra)"      "kubernetes.io/service-account-token, which mints a long-lived" "${INFRA[@]}" --set-json "$(eo v1 Secret '' ',"type":"kubernetes.io/service-account-token"')"
+expect_fail "infra mode: Pod still refused"             "renders a Pod (v1); workloads come from"                  "${INFRA[@]}" --set-json "$(eo v1 Pod)"
+expect_fail "infra mode: DaemonSet still refused"       "renders a DaemonSet (apps/v1); workloads come from"       "${INFRA[@]}" --set-json "$(eo apps/v1 DaemonSet)"
+expect_fail "infra mode: webhook not in allowlist"      "renders a MutatingWebhookConfiguration (admissionregistration.k8s.io/v1), which is not in the infrastructure-mode allowlist" "${INFRA[@]}" --set-json "$(eo admissionregistration.k8s.io/v1 MutatingWebhookConfiguration)"
+expect_fail "infra mode: CRD not in allowlist"          "which is not in the infrastructure-mode allowlist"        "${INFRA[@]}" --set-json "$(eo apiextensions.k8s.io/v1 CustomResourceDefinition)"
+expect_fail "infra mode: ClusterSecretStore not listed" "which is not in the infrastructure-mode allowlist"        "${INFRA[@]}" --set-json "$(eo external-secrets.io/v1 ClusterSecretStore)"
+expect_fail "schema: unknown extraObjects mode"         "/platform/extraObjects/mode"                              --set platform.extraObjects.mode=all
+expect_fail "unknown mode without schema"               "platform.extraObjects.mode must be app or infrastructure" --skip-schema-validation --set platform.extraObjects.mode=all --set-json "$(eo v1 ConfigMap)"
+# 1.5.0 C2: a Utilization target needs the request on container app (main and workers), unless allowMissingRequests.
+expect_fail "HPA cpu target without cpu request"      "autoscaling scales on cpu utilization but container app has no deployment.resources.requests.cpu" --set autoscaling.enabled=true
+expect_fail "HPA without metrics (K8s default cpu)"   "autoscaling scales on cpu utilization"            --set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=null
+expect_fail "HPA memory target, only cpu request"     "no deployment.resources.requests.memory"          --set autoscaling.enabled=true --set autoscaling.targetMemoryUtilizationPercentage=70 --set deployment.resources.requests.cpu=1
+expect_fail "HPA on a StatefulSet without request"    "no deployment.resources.requests.cpu"             --set deployment.kind=StatefulSet --set autoscaling.enabled=true
+expect_fail "worker HPA without request"              "workers.w.autoscaling scales on cpu utilization but container app has no workers.w.resources.requests.cpu" --set 'workers.w.command={a}' --set workers.w.autoscaling.enabled=true
+expect_fail "HPA raw Resource Utilization metric"     "scales on memory utilization"                     --set autoscaling.enabled=true --set deployment.resources.requests.cpu=1 --set-json 'autoscaling.metrics=[{"type":"Resource","resource":{"name":"memory","target":{"type":"Utilization","averageUtilization":70}}}]'
+expect_fail "HPA ContainerResource on app"            "scales on memory utilization"                     --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"ContainerResource","containerResource":{"name":"memory","container":"app","target":{"type":"Utilization","averageUtilization":70}}}]'
+expect_fail "schema: allowMissingRequests type"       "allowMissingRequests"                             --set autoscaling.enabled=true --set autoscaling.allowMissingRequests=maybe
+# 1.5.0 C3: Ingress/HTTPRoute ports: numbers, digit strings, names; the chart's own Service must declare them.
+ING=(--set service.enabled=true --set ingress.enabled=true --set 'ingress.hosts[0].host=a.example.com')
+expect_fail "ingress port name not in service"        'ingress.hosts\[0\].paths\[0\].port "grpc" is not a port name of Service demo' "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=grpc'
+expect_fail "ingress port number not in service"      'ingress.hosts\[0\].paths\[0\].port 8080 is not a port of Service demo'        "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=8080'
+expect_fail "ingress digit string not in service"     'port 8080 is not a port of Service demo'          "${ING[@]}" --set-string 'ingress.hosts[0].paths[0].port=8080'
+expect_fail "schema: ingress port name not DNS-1035"  "/ingress/hosts/0/paths/0/port"                    "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=Bad_Name'
+expect_fail "ingress port name check without schema"  'is neither a port number nor a valid port name'   "${ING[@]}" --skip-schema-validation --set 'ingress.hosts[0].paths[0].port=Bad_Name'
+expect_fail "ingress 2nd host, 2nd path"              'ingress.hosts\[1\].paths\[1\].port "metrics"'    "${ING[@]}" --set 'ingress.hosts[1].host=b.example.com' --set 'ingress.hosts[1].paths[0].path=/' --set 'ingress.hosts[1].paths[1].path=/m' --set 'ingress.hosts[1].paths[1].port=metrics'
+HR=(--api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw')
+expect_fail "httproute named port"                    'httpRoute.rules\[0\].backendRefs\[0\].port "http" must be a port number' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"http"}]}]'
+expect_fail "httproute port not in service"           'httpRoute.rules\[0\].backendRefs\[0\].port 8080 is not a port of Service demo' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":8080}]}]'
+# 1.5.0 C5: platform.checksumSalt is a string of at least 16 characters.
+expect_fail "schema: checksumSalt too short"          "checksumSalt"                                     --set platform.checksumSalt=short
+# 1.5.0 C6: a PDB on a DaemonSet protects nothing (drain skips DaemonSet pods).
+expect_fail "PDB on a DaemonSet"                      "podDisruptionBudget cannot target a DaemonSet"    --set deployment.kind=DaemonSet --set podDisruptionBudget.enabled=true
+expect_fail "schema: unknown platform key"            "additional properties 'salt' not allowed"         --set platform.salt=x
+
+# 3b. Values reach the rendered manifest (values -> schema -> template -> output).
+expect_render() {
+  local label="$1" expr="$2" want="$3"; shift 3
+  local got
+  if ! helm template demo "$CHART_DIR" "$@" >"$OUT/r.yaml" 2>"$OUT/err.log"; then fail "$label (render failed)"; cat "$OUT/err.log"; return; fi
+  got="$(yq ea -r "$expr" "$OUT/r.yaml" | grep -v '^---$' | tr '\n' ' ' | sed 's/ *$//')"
+  if [[ "$got" == "$want" ]]; then pass "$label"; else fail "$label (got '$got', want '$want')"; fi
+}
+if command -v yq >/dev/null 2>&1; then
+  EX15=(-f "$CHART_DIR/examples/15-container-options.yaml")
+  expect_render "workingDir"              'select(.kind == "Deployment") | .spec.template.spec.containers[0].workingDir' "/srv/app" "${EX15[@]}"
+  expect_render "block persistence"       'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeDevices[0].devicePath' "/dev/xvdb" "${EX15[@]}"
+  expect_render "block not mounted"       'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts // [] | length' "0" "${EX15[@]}"
+  expect_render "service affinity config" 'select(.kind == "Service") | .spec.sessionAffinityConfig.clientIP.timeoutSeconds' "600" "${EX15[@]}"
+  expect_render "service not-ready addrs" 'select(.kind == "Service") | .spec.publishNotReadyAddresses' "true" "${EX15[@]}"
+  expect_render "job retry fields" \
+    'select(.kind == "Job") | [.spec.podReplacementPolicy, .spec.backoffLimitPerIndex, .spec.maxFailedIndexes, .spec.completionMode] | join(",")' \
+    "Failed,1,2,Indexed" \
+    --set 'jobs.x.command={a}' --set jobs.x.completionMode=Indexed --set jobs.x.completions=3 \
+    --set jobs.x.podReplacementPolicy=Failed --set jobs.x.backoffLimitPerIndex=1 --set jobs.x.maxFailedIndexes=2
+  expect_render "cronjob job fields"      'select(.kind == "CronJob") | .spec.jobTemplate.spec.podReplacementPolicy' "Failed" \
+    --set 'cronJobs.c.schedule=0 1 * * *' --set cronJobs.c.podReplacementPolicy=Failed
+
+  # 1.3.0 features, through examples/16-production.yaml where possible.
+  EX16=(-f "$CHART_DIR/examples/16-production.yaml" --api-versions monitoring.coreos.com/v1)
+  expect_render "worker service selects worker" 'select(.kind == "Service" and .metadata.name == "demo-consumer") | .spec.selector["app.kubernetes.io/component"]' "worker-consumer" "${EX16[@]}"
+  expect_render "main service unchanged"  'select(.kind == "Service" and .metadata.name == "demo") | .spec.selector["app.kubernetes.io/component"]' "main" "${EX16[@]}"
+  expect_render "token off by default"    'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.automountServiceAccountToken' "false" "${EX16[@]}"
+  expect_render "token opted in (worker)" 'select(.kind == "Deployment" and .metadata.name == "demo-consumer") | .spec.template.spec.automountServiceAccountToken' "true" "${EX16[@]}"
+  expect_render "token off (hook job)"    'select(.kind == "Job") | .spec.template.spec.automountServiceAccountToken' "false" "${EX16[@]}"
+  expect_render "clusterRole via RoleBinding" 'select(.kind == "RoleBinding" and .metadata.name == "demo-view") | .roleRef.kind + "/" + .roleRef.name' "ClusterRole/view" "${EX16[@]}"
+  expect_render "no ClusterRoleBinding"   '[select(.kind == "ClusterRoleBinding" or .kind == "ClusterRole")] | length' "0" "${EX16[@]}"
+  expect_render "servicemonitor relabel"  'select(.kind == "ServiceMonitor") | .spec.endpoints[0].metricRelabelings[0].action' "drop" "${EX16[@]}"
+  expect_render "termination message"     'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.containers[0].terminationMessagePolicy' "FallbackToLogsOnError" "${EX16[@]}"
+  expect_render "clusterRole name sanitized" 'select(.kind == "RoleBinding") | .metadata.name' "demo-system-aggregate-to-view" \
+    --set rbac.create=true --set 'rbac.clusterRoles[0]=system:aggregate-to-view'
+  expect_render "pvc dataSource"          'select(.kind == "PersistentVolumeClaim") | .spec.dataSource.kind' "VolumeSnapshot" \
+    --set persistence.enabled=true --set persistence.dataSource.kind=VolumeSnapshot --set persistence.dataSource.name=snap \
+    --set persistence.dataSource.apiGroup=snapshot.storage.k8s.io
+  STS_SM=(-f "$CHART_DIR/examples/12-statefulset.yaml" --set serviceMonitor.enabled=true --api-versions monitoring.coreos.com/v1)
+  expect_render "one Service per ServiceMonitor" '[select(.kind == "Service" and .metadata.labels["app.kubernetes.io/component"] == "main")] | length' "1" "${STS_SM[@]}"
+  expect_render "headless still selects main" 'select(.metadata.name == "demo-headless") | .metadata.labels["app.kubernetes.io/component"] + "/" + .spec.selector["app.kubernetes.io/component"]' "headless/main" "${STS_SM[@]}"
+  expect_render "pre-hook SA (chart-created)" 'select(.kind == "Job") | .spec.template.spec.serviceAccountName' "default" --set 'jobs.m.command={a}' --set jobs.m.hook=pre-install
+  expect_render "pre-hook SA (existing)"  'select(.kind == "Job") | .spec.template.spec.serviceAccountName' "app-sa" --set 'jobs.m.command={a}' --set jobs.m.hook=pre-install --set serviceAccount.create=false --set serviceAccount.name=app-sa
+  expect_render "pre-delete hook keeps chart SA" 'select(.kind == "Job") | .spec.template.spec.serviceAccountName + " " + .spec.template.spec.containers[0].envFrom[0].configMapRef.name' "demo demo" --set configMap.enabled=true --set configMap.data.A=b --set 'jobs.c.command={a}' --set jobs.c.hook=pre-delete
+  expect_render "raw volumeDevices"       'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeDevices[0].devicePath' "/dev/xvda" --set 'deployment.volumeDevices[0].name=raw' --set 'deployment.volumeDevices[0].devicePath=/dev/xvda'
+  expect_render "statefulset ordinals"    'select(.kind == "StatefulSet") | .spec.ordinals.start' "1" --set deployment.kind=StatefulSet --set deployment.ordinals.start=1
+  expect_render "job suspend"             'select(.kind == "Job") | .spec.suspend' "true" --set 'jobs.x.command={a}' --set jobs.x.suspend=true
+  expect_render "service trafficDistribution" 'select(.kind == "Service") | .spec.trafficDistribution' "PreferClose" --set service.enabled=true --set service.trafficDistribution=PreferClose
+  expect_render "resizePolicy"            'select(.kind == "Deployment") | .spec.template.spec.containers[0].resizePolicy[0].resourceName' "cpu" \
+    --set 'deployment.resizePolicy[0].resourceName=cpu' --set 'deployment.resizePolicy[0].restartPolicy=NotRequired'
+
+  # 1.4.0: per-workload isolation and the hook NetworkPolicy, through examples/17-workload-isolation.yaml.
+  EX17=(-f "$CHART_DIR/examples/17-workload-isolation.yaml")
+  expect_render "main inherits shared init+sidecar" 'select(.kind == "Deployment" and .metadata.name == "demo") | ([.spec.template.spec.initContainers[].name] + [.spec.template.spec.containers[].name]) | join(",")' "wait-for-db,app,log-shipper" "${EX17[@]}"
+  expect_render "worker opts out of shared containers" 'select(.kind == "Deployment" and .metadata.name == "demo-thumbnails") | ([.spec.template.spec.initContainers // [] | .[].name] + [.spec.template.spec.containers[].name]) | join(",")' "app" "${EX17[@]}"
+  expect_render "job opts out of shared init" 'select(.kind == "Job") | .spec.template.spec.initContainers // [] | length' "0" "${EX17[@]}"
+  expect_render "worker image not pinned by shared digest" 'select(.metadata.name == "demo-thumbnails") | .spec.template.spec.containers[0].image' "ghcr.io/example/shop-thumbnailer:0.9.3" "${EX17[@]}"
+  expect_render "main image pinned by digest" 'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.containers[0].image | test("@sha256:")' "true" "${EX17[@]}"
+  expect_render "env overlay (null drops, own key added)" 'select(.metadata.name == "demo-thumbnails") | [.spec.template.spec.containers[0].env[].name] | join(",")' "CONCURRENCY,LOG_LEVEL" "${EX17[@]}"
+  expect_render "securityContext overlay keeps drop ALL" 'select(.metadata.name == "demo-thumbnails") | .spec.template.spec.containers[0].securityContext | [.readOnlyRootFilesystem, .allowPrivilegeEscalation, .capabilities.drop[0]] | join(",")' "false,false,ALL" "${EX17[@]}"
+  expect_render "env valueFrom replaced whole" 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[0].valueFrom | keys | join(",")' "configMapKeyRef" \
+    --set env.A.valueFrom.secretKeyRef.name=s --set env.A.valueFrom.secretKeyRef.key=k \
+    --set deployment.env.A.valueFrom.configMapKeyRef.name=c --set deployment.env.A.valueFrom.configMapKeyRef.key=k
+  env_of() { printf 'select(.kind == "%s") | [.spec%s.template.spec.containers[0].env // [] | .[] | .name + "=" + (.value // "<from>")] | join(",")' "$1" "$2"; }
+  expect_render "env: string, empty, number, {value}" "$(env_of Deployment '')" "A=x,B=,C=5,D=y,E=<from>" \
+    --set-json 'env={"A":"x","B":"","C":5,"D":{"value":"y"},"E":{"valueFrom":{"fieldRef":{"fieldPath":"metadata.name"}}}}'
+  expect_render "env: missing key renders no env" 'select(.kind == "Deployment") | .spec.template.spec.containers[0] | has("env")' "false"
+  expect_render "env: main override + null drop" "$(env_of Deployment '')" "A=main,C=3" \
+    --set-json 'env={"A":"x","B":"y","C":"3"}' --set-json 'deployment.env={"A":"main","B":null}'
+  ENV_W=(--set-json 'env={"A":"x","B":"y"}' --set-json 'workers={"w":{"command":["a"],"env":{"B":null}}}')
+  expect_render "env: worker null drop" 'select(.metadata.name == "demo-w") | [.spec.template.spec.containers[0].env[].name] | join(",")' "A" "${ENV_W[@]}"
+  expect_render "env: main keeps shared" 'select(.metadata.name == "demo" and .kind == "Deployment") | [.spec.template.spec.containers[0].env[].name] | join(",")' "A,B" "${ENV_W[@]}"
+  expect_render "env: job override" "$(env_of Job '')" "A=job,B=y" \
+    --set-json 'env={"A":"x","B":"y"}' --set-json 'jobs={"j":{"command":["a"],"env":{"A":"job"}}}'
+  expect_render "env: cronjob null drop" "$(env_of CronJob '.jobTemplate.spec')" "A=x" \
+    --set-json 'env={"A":"x","B":"y"}' --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"],"env":{"B":null}}}'
+  expect_render "hook NetworkPolicy before the first pre-hook Job" 'select(.metadata.name == "demo-hooks") | .metadata.annotations["helm.sh/hook"] + " " + .metadata.annotations["helm.sh/hook-weight"]' "pre-install,pre-upgrade -6" "${EX17[@]}"
+  expect_render "hook NetworkPolicy uses the lowest weight" 'select(.metadata.name == "demo-hooks") | .metadata.annotations["helm.sh/hook-weight"]' "-11" \
+    --set networkPolicy.enabled=true --set 'jobs.a.command={a}' --set jobs.a.hook=pre-upgrade --set jobs.a.hookWeight=3 --set 'jobs.b.command={a}' --set jobs.b.hook=pre-install --set jobs.b.hookWeight=-10
+  toggle_np() { expect_render "hook NetworkPolicy: $1" '[select(.kind == "NetworkPolicy")] | length' "$2" --set networkPolicy.enabled=true "${@:3}"; }
+  toggle_np "none without jobs"     1
+  toggle_np "none for post-install" 1 --set 'jobs.s.command={a}' --set jobs.s.hook=post-install
+  toggle_np "none for disabled job" 1 --set 'jobs.m.command={a}' --set jobs.m.hook=pre-install --set jobs.m.enabled=false
+
+  # 1.5.0 C1: allowlisted extraPodSpec fields reach every workload; non-pod extraObjects render unchanged.
+  ALLOWED_POD='{"dnsPolicy":"None","dnsConfig":{"nameservers":["10.0.0.2"]},"enableServiceLinks":false,"setHostnameAsFQDN":true,"readinessGates":[{"conditionType":"x/ready"}],"hostAliases":[{"ip":"10.0.0.9","hostnames":["h"]}]}'
+  pod_fields='[.dnsPolicy, .dnsConfig.nameservers[0], .enableServiceLinks, .setHostnameAsFQDN, .readinessGates[0].conditionType, .hostAliases[0].ip] | join(",")'
+  expect_render "extraPodSpec allowlist (deployment)" "select(.kind == \"Deployment\" and .metadata.name == \"demo\") | .spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set-json "extraPodSpec=$ALLOWED_POD"
+  expect_render "extraPodSpec allowlist (worker)" "select(.metadata.name == \"demo-w\") | .spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set 'workers.w.command={a}' --set-json "workers.w.extraPodSpec=$ALLOWED_POD"
+  expect_render "extraPodSpec allowlist (cronjob)" "select(.kind == \"CronJob\") | .spec.jobTemplate.spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set 'cronJobs.c.schedule=0 1 * * *' --set-json "cronJobs.c.extraPodSpec=$ALLOWED_POD"
+  expect_render "extraObjects non-pod kinds" '[select(.metadata.name == "eo-a" or .metadata.name == "eo-b") | .kind] | sort | join(",")' "ConfigMap,NetworkPolicy" \
+    --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo-a"}},"apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: eo-b}\nspec: {podSelector: {}}"]'
+
+  # 1.5.0 C2: requests present, the opt-out flag, and metrics that do not depend on requests still render an HPA.
+  hpa_count='[select(.kind == "HorizontalPodAutoscaler")] | length'
+  expect_render "HPA with cpu request"                 "$hpa_count" "1" --set autoscaling.enabled=true --set deployment.resources.requests.cpu=100m
+  expect_render "HPA allowMissingRequests (main)"      "$hpa_count" "1" --set autoscaling.enabled=true --set autoscaling.allowMissingRequests=true
+  expect_render "HPA allowMissingRequests (worker)"    "$hpa_count" "1" --set 'workers.w.command={a}' --set workers.w.autoscaling.enabled=true --set workers.w.autoscaling.maxReplicas=3 --set workers.w.autoscaling.allowMissingRequests=true
+  expect_render "HPA flag not rendered"                'select(.kind == "HorizontalPodAutoscaler") | .spec | has("allowMissingRequests")' "false" --set autoscaling.enabled=true --set autoscaling.allowMissingRequests=true
+  expect_render "HPA AverageValue needs no request"    "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"Resource","resource":{"name":"cpu","target":{"type":"AverageValue","averageValue":"500m"}}}]'
+  expect_render "HPA ContainerResource on a sidecar"   "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"ContainerResource","containerResource":{"name":"cpu","container":"proxy","target":{"type":"Utilization","averageUtilization":70}}}]'
+  expect_render "HPA External metric needs no request" "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"External","external":{"metric":{"name":"queue"},"target":{"type":"AverageValue","averageValue":"30"}}}]'
+
+  # 1.5.0 C3: what each port form renders to.
+  ING=(--set service.enabled=true --set ingress.enabled=true --set 'ingress.hosts[0].host=a.example.com')
+  ing_port='select(.kind == "Ingress") | .spec.rules[0].http.paths[0].backend.service.port | to_entries | .[0].key + "=" + (.[0].value | tostring)'
+  expect_render "ingress port default (first name)"  "$ing_port" "name=http"   "${ING[@]}"
+  expect_render "ingress port number"                "$ing_port" "number=80"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=80'
+  expect_render "ingress port digit string"          "$ing_port" "number=80"   "${ING[@]}" --set-string 'ingress.hosts[0].paths[0].port=80'
+  expect_render "ingress port name"                  "$ing_port" "name=http"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=http'
+  expect_render "ingress other service: digit string" "$ing_port" "number=8080" "${ING[@]}" --set 'ingress.hosts[0].paths[0].service=other' --set-string 'ingress.hosts[0].paths[0].port=8080'
+  expect_render "ingress other service: any name"    "$ing_port" "name=grpc"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].service=other' --set 'ingress.hosts[0].paths[0].port=grpc'
+  HR=(--api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw')
+  hr_port='select(.kind == "HTTPRoute") | .spec.rules[0].backendRefs[0].port | tag + "=" + tostring'
+  expect_render "httproute default port"             "$hr_port" '!!int=80'     "${HR[@]}"
+  expect_render "httproute digit string"             "$hr_port" '!!int=80'     "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"80"}]}]'
+  expect_render "httproute other backend not checked" "$hr_port" '!!int=8080'  "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"other","port":8080}]}]'
+
+  # 1.5.0 C4: a worker with its own image tag carries that version label (Deployment, Service, HPA, PDB); never in selectors.
+  ver='.metadata.labels["app.kubernetes.io/version"]'
+  expect_render "worker own tag -> version label"  "select(.metadata.name == \"demo-thumbnails\") | $ver" "0.9.3" "${EX17[@]}"
+  expect_render "main keeps shared version label"  "select(.kind == \"Deployment\" and .metadata.name == \"demo\") | $ver" "2.1.0" "${EX17[@]}"
+  expect_render "job keeps shared version label"   "select(.kind == \"Job\") | $ver" "2.1.0" "${EX17[@]}"
+  WV=(--set 'workers.w.command={a}' --set-string 'workers.w.image.tag=v2.0.0+build/7' --set workers.w.service.enabled=true --set 'workers.w.service.ports[0].name=m' --set 'workers.w.service.ports[0].port=9'
+      --set workers.w.autoscaling.enabled=true --set workers.w.autoscaling.maxReplicas=3 --set workers.w.resources.requests.cpu=1 --set workers.w.podDisruptionBudget.enabled=true)
+  expect_render "worker objects share its version" "[select(.metadata.name == \"demo-w\") | .kind + \"=\" + $ver] | sort | join(\",\")" \
+    "Deployment=v2.0.0_build_7,HorizontalPodAutoscaler=v2.0.0_build_7,PodDisruptionBudget=v2.0.0_build_7,Service=v2.0.0_build_7" "${WV[@]}"
+  expect_render "worker version not in selectors"  '[select(.metadata.name == "demo-w") | (.spec.selector.matchLabels // .spec.selector // {}) | has("app.kubernetes.io/version")] | any' "false" "${WV[@]}"
+  expect_render "worker without own tag: shared"   "select(.metadata.name == \"demo-w\") | $ver" "3.10" --set 'workers.w.command={a}'
+  LONG_TAG="$(printf 'a%.0s' {1..70})-"
+  expect_render "worker version label truncated"   "select(.metadata.name == \"demo-w\") | $ver | length" "63" --set 'workers.w.command={a}' --set-string "workers.w.image.tag=$LONG_TAG"
+
+  # 1.5.0 C5: checksum/secret: no salt = the 1.4.1 hash (no rollout on upgrade); salt = another, deterministic hash.
+  # The salt below is a test placeholder, never a real value.
+  SALT=CHANGEME-placeholder-salt-0001
+  SEC=(--set secret.enabled=true --set secret.stringData.PW=1234)
+  sum='select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/secret"]'
+  expect_render "checksum/secret without salt = 1.4.1" "$sum" "1fae666418180ef71cad259c892423b42b985f86021e9e353b0fca204c193b85" "${SEC[@]}"
+  expect_render "checksum/secret with salt"            "$sum" "6a5a28e40c60648694c2d1c01c6afd10ff8b18a1590f7cf3ed6a3bc7fefb6bde" "${SEC[@]}" --set "platform.checksumSalt=$SALT"
+  expect_render "checksum/config ignores the salt"     'select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/config"] == "'"$(helm template demo "$CHART_DIR" --set configMap.enabled=true | yq 'select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/config"]')"'"' "true" \
+    --set configMap.enabled=true --set "platform.checksumSalt=$SALT"
+  salted="$(helm template demo "$CHART_DIR" "${SEC[@]}" --set configMap.enabled=true --set 'workers.w.command={a}' --set 'jobs.j.command={a}' --set 'cronJobs.c.schedule=0 1 * * *' --set "platform.checksumSalt=$SALT" 2>&1)"
+  if grep -q "$SALT" <<<"$salted"; then fail "checksumSalt never rendered"; else pass "checksumSalt never rendered"; fi
+  if [[ "$(grep -c 'checksum/secret: 6a5a28e4' <<<"$salted")" == 4 ]]; then pass "salted checksum on every workload"; else fail "salted checksum on every workload"; fi
+
+  # 1.5.0 C7 (behavior unchanged, now documented): a workload's podAntiAffinityPreset replaces the shared block whole.
+  PRESET=(--set podAntiAffinityPreset.type=soft --set podAntiAffinityPreset.topologyKey=topology.kubernetes.io/zone --set 'workers.w.command={a}')
+  expect_render "preset: shared block on main" 'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}"
+  expect_render "preset: worker block replaces whole" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "kubernetes.io/hostname" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard
+  expect_render "preset: worker repeats topologyKey" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard --set workers.w.podAntiAffinityPreset.topologyKey=topology.kubernetes.io/zone
+
+  # 2.0.0 C1: what each mode accepts.
+  eo_kinds='[select(.metadata.name == "eo") | .kind] | sort | join(",")'
+  APP_EO='extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"Secret","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"Service","metadata":{"name":"eo","namespace":"demo"},"spec":{"ports":[{"port":80}]}},{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"eo"}},{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"name":"eo"},"spec":{"podSelector":{}}},{"apiVersion":"external-secrets.io/v1","kind":"ExternalSecret","metadata":{"name":"eo"}},{"apiVersion":"external-secrets.io/v1","kind":"SecretStore","metadata":{"name":"eo"}}]'
+  expect_render "app mode: allowlist renders" "$eo_kinds" "ConfigMap,ExternalSecret,NetworkPolicy,PersistentVolumeClaim,Secret,SecretStore,Service,ServiceAccount" -n demo --set-json "$APP_EO"
+  INFRA_EO='extraObjects=[{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role","metadata":{"name":"eo","namespace":"kube-system"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"RoleBinding","metadata":{"name":"eo","namespace":"other"},"roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"Role","name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRole","metadata":{"name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRoleBinding","metadata":{"name":"eo"},"roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"ClusterRole","name":"eo"}},{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy","metadata":{"name":"eo"}},{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding","metadata":{"name":"eo"}},{"apiVersion":"cert-manager.io/v1","kind":"ClusterIssuer","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo","namespace":"other"}}]'
+  expect_render "infra mode: platform kinds render" "$eo_kinds" "ClusterIssuer,ClusterRole,ClusterRoleBinding,ConfigMap,Namespace,Role,RoleBinding,ValidatingAdmissionPolicy,ValidatingAdmissionPolicyBinding" "${INFRA[@]}" --set-json "$INFRA_EO"
+  expect_render "app mode: explicit mode=app" "$eo_kinds" "ConfigMap" --set platform.extraObjects.mode=app --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo"}}]'
+  expect_render "mode flag never rendered" '[.. | select(tag == "!!str" and . == "infrastructure")] | length' "0" "${INFRA[@]}" --set-json "$INFRA_EO"
+
+  # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+  toggle() { # label kind expected-count helm-args...
+    local label="$1" kind="$2" want="$3"; shift 3
+    expect_render "toggle $label" "[select(.kind == \"$kind\")] | length" "$want" "$@"
+  }
+  toggle "defaults: no Service"        Service                 0
+  toggle "service on"                  Service                 1 --set service.enabled=true
+  toggle "ingress on"                  Ingress                 1 --set service.enabled=true --set ingress.enabled=true --set 'ingress.hosts[0].host=a.example.com'
+  toggle "httpRoute on"                HTTPRoute               1 --api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw'
+  toggle "networkPolicy on"            NetworkPolicy           1 --set networkPolicy.enabled=true
+  toggle "serviceMonitor on"           ServiceMonitor          1 --api-versions monitoring.coreos.com/v1 --set service.enabled=true --set serviceMonitor.enabled=true
+  toggle "configMap on"                ConfigMap               1 --set configMap.enabled=true
+  toggle "secret on"                   Secret                  1 --set secret.enabled=true
+  toggle "persistence on"              PersistentVolumeClaim   1 --set persistence.enabled=true
+  toggle "persistence existingClaim"   PersistentVolumeClaim   0 --set persistence.enabled=true --set persistence.existingClaim=shared
+  toggle "autoscaling on"              HorizontalPodAutoscaler 1 --set autoscaling.enabled=true --set deployment.resources.requests.cpu=100m
+  toggle "pdb on"                      PodDisruptionBudget     1 --set podDisruptionBudget.enabled=true
+  toggle "serviceAccount off"          ServiceAccount          0 --set serviceAccount.create=false
+  toggle "rbac on"                     Role                    1 --set rbac.create=true --set 'rbac.rules[0].apiGroups[0]=' --set 'rbac.rules[0].resources[0]=pods' --set 'rbac.rules[0].verbs[0]=get'
+  toggle "deployment off"              Deployment              0 --set deployment.enabled=false
+  toggle "worker disabled"             Deployment              1 --set 'workers.w.command={a}' --set workers.w.enabled=false
+  toggle "worker service off"          Service                 0 --set 'workers.w.command={a}'
+  toggle "worker service on"           Service                 1 --set 'workers.w.command={a}' --set workers.w.service.enabled=true --set 'workers.w.service.ports[0].name=m' --set 'workers.w.service.ports[0].port=9090'
+else
+  echo "SKIP render assertions (yq not installed)"
+fi
+
+# 4. Optional APIs render when the cluster serves them.
+if helm template demo "$CHART_DIR" --api-versions monitoring.coreos.com/v1 --set service.enabled=true \
+     --set serviceMonitor.enabled=true 2>"$OUT/err.log" | grep -q '^kind: ServiceMonitor'; then
+  pass "servicemonitor with CRD"
+else
+  fail "servicemonitor with CRD"; cat "$OUT/err.log"
+fi
+
+echo
+if [[ $fails -gt 0 ]]; then echo "FAILED: $fails check(s)"; exit 1; fi
+echo "ALL CHECKS PASSED"

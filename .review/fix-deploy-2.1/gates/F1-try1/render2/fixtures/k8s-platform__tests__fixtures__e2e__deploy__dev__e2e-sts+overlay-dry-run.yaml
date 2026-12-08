@@ -1,0 +1,250 @@
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: e2e-sts
+      app.kubernetes.io/name: e2e-sts
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: debug-tools
+      ports:
+      - port: 8080
+        protocol: TCP
+---
+# Source: universal-app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: e2e-sts
+      app.kubernetes.io/name: e2e-sts
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+rules:
+  - apiGroups:
+    - ""
+    resources:
+    - configmaps
+    verbs:
+    - get
+    - list
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: e2e-sts
+subjects:
+  - kind: ServiceAccount
+    name: e2e-sts
+    namespace: e2e-sts
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/name: e2e-sts
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: e2e-sts-headless
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/component: headless
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/name: e2e-sts
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: e2e-sts
+  namespace: e2e-sts
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-sts
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-sts
+    app.kubernetes.io/version: 1.27-alpine
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  replicas: 3
+  serviceName: e2e-sts-headless
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Delete
+    whenScaled: Delete
+  podManagementPolicy: Parallel
+  revisionHistoryLimit: 10
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: e2e-sts
+      app.kubernetes.io/name: e2e-sts
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: e2e-sts
+        app.kubernetes.io/name: e2e-sts
+    spec:
+      serviceAccountName: e2e-sts
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: main
+                app.kubernetes.io/instance: e2e-sts
+                app.kubernetes.io/name: e2e-sts
+            topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: main
+              app.kubernetes.io/instance: e2e-sts
+              app.kubernetes.io/name: e2e-sts
+          maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+      containers:
+        - name: app
+          image: "docker.io/nginxinc/nginx-unprivileged:1.27-alpine"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            limits:
+              memory: 64Mi
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 64Mi

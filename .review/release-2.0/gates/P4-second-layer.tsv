@@ -1,0 +1,91 @@
+section	id	expected	actual	result	why
+kyverno	K-P-DEPLOY	pass	pass	OK	compliant Deployment (pinned image, restricted securityContext)
+kyverno	K-N-NODENAME-DEPLOY	fail	fail	OK	disallow-node-pinning: Deployment pod template sets nodeName (bypasses scheduler, taints, nodeSelector)
+kyverno	K-N-SCHEDULER-DEPLOY	fail	fail	OK	disallow-node-pinning: Deployment pod template sets schedulerName
+kyverno	K-N-NODENAME-POD	fail	fail	OK	disallow-node-pinning: bare Pod with nodeName
+kyverno	K-N-SCHEDULER-CRON	fail	fail	OK	disallow-node-pinning: CronJob jobTemplate sets schedulerName
+kyverno	K-N-NODENAME-JOB	fail	fail	OK	disallow-node-pinning: Job sets nodeName
+kyverno	K-P-SVC-CLUSTERIP	pass	pass	OK	Service without externalIPs
+kyverno	K-P-SVC-LB	pass	pass	OK	LoadBalancer Service without externalIPs (type is not restricted by this policy)
+kyverno	K-N-SVC-EXTERNALIPS	fail	fail	OK	disallow-service-externalips: ClusterIP Service with externalIPs (CVE-2020-8554)
+kyverno	K-N-SVC-EXTERNALIPS-LB	fail	fail	OK	disallow-service-externalips: LoadBalancer Service with externalIPs
+kyverno-misuse	ClusterIssuer/misuse-ci	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	ClusterRole/misuse-cr	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	ClusterRoleBinding/misuse-crb	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	Deployment/misuse	pass	pass	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	Namespace/misuse-ns	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	RoleBinding/misuse-rb	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	ServiceAccount/misuse	pass	pass	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	ValidatingAdmissionPolicy/misuse-vap	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+kyverno-misuse	ValidatingAdmissionPolicyBinding/misuse-vapb	fail	fail	OK	app release with platform.extraObjects.mode=infrastructure
+rbac:dev	R-CLUSTERROLE-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-CLUSTERROLE-ESCALATE	deny	deny	OK	no binding grants it
+rbac:dev	R-CLUSTERROLE-BIND-ADMIN	deny	deny	OK	no binding grants it
+rbac:dev	R-CLUSTERROLE-BIND-APPWRITER	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-rolebindings -> ClusterRole/kp-rolebinding-writer
+rbac:dev	R-CLUSTERROLEBINDING-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-VAP-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-VAPB-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-VWC-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-MWC-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-CRD-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-CLUSTERISSUER-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-PRIORITYCLASS-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-STORAGECLASS-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-PV-CREATE	deny	deny	OK	no binding grants it
+rbac:dev	R-NAMESPACE-CREATE	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-namespaces -> ClusterRole/kp-namespace-writer
+rbac:dev	R-ROLEBINDING-CREATE-KUBE-SYSTEM	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-rolebindings -> ClusterRole/kp-rolebinding-writer
+rbac:dev	R-ROLE-CREATE-ORDERS	allow	allow	OK	RoleBinding/orders/kp-deployer-apply -> ClusterRole/kp-app-writer
+rbac:dev	R-ROLE-CREATE-KUBE-SYSTEM	deny	deny	OK	no binding grants it
+rbac:dev	R-ROLE-ESCALATE-ORDERS	deny	deny	OK	no binding grants it
+rbac:dev	R-SECRET-GET-KUBE-SYSTEM	deny	deny	OK	no binding grants it
+rbac:dev	R-SECRET-GET-ORDERS	allow	allow	OK	RoleBinding/orders/kp-deployer-apply -> ClusterRole/kp-app-writer
+vap:dev	V-N-CLUSTERROLE	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write by the app deploy identity
+vap:dev	V-N-CLUSTERROLEBINDING	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write
+vap:dev	V-N-VAP	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (admission policy)
+vap:dev	V-N-VAPBINDING	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (would downgrade kp-pod-security to Audit)
+vap:dev	V-N-MUTATINGWEBHOOK	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (webhook)
+vap:dev	V-N-CRD	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (CRD)
+vap:dev	V-N-CLUSTERISSUER	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (ClusterIssuer)
+vap:dev	V-N-NS-UNLABELLED	fail	fail	OK	kp-boundary-k8s-deploy: Namespace without app.kubernetes.io/part-of=k8s-deploy
+vap:dev	V-N-NS-OTHER-REPO	fail	fail	OK	kp-boundary-k8s-deploy: Namespace labelled for another repo
+vap:dev	V-P-NS-OWN	pass	pass	OK	residual: a Namespace labelled part-of=k8s-deploy is allowed (what namespaces-apps creates; kp-pod-security covers its pods)
+vap:dev	V-N-RB-KUBE-SYSTEM	fail	fail	OK	kp-boundary-k8s-deploy: write outside namespaces labelled part-of=k8s-deploy
+vap:dev	V-P-RB-OWN	pass	pass	OK	RoleBinding to kp-app-writer in an own namespace (what namespaces-apps renders)
+vap:dev	V-N-CM-INFRA-NS	fail	fail	OK	kp-boundary-k8s-deploy: namespaced write in an infra namespace
+vap:dev	V-P-CM-OWN	pass	pass	OK	namespaced write in an own namespace
+rbac:staging	R-CLUSTERROLE-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-CLUSTERROLE-ESCALATE	deny	deny	OK	no binding grants it
+rbac:staging	R-CLUSTERROLE-BIND-ADMIN	deny	deny	OK	no binding grants it
+rbac:staging	R-CLUSTERROLE-BIND-APPWRITER	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-rolebindings -> ClusterRole/kp-rolebinding-writer
+rbac:staging	R-CLUSTERROLEBINDING-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-VAP-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-VAPB-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-VWC-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-MWC-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-CRD-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-CLUSTERISSUER-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-PRIORITYCLASS-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-STORAGECLASS-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-PV-CREATE	deny	deny	OK	no binding grants it
+rbac:staging	R-NAMESPACE-CREATE	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-namespaces -> ClusterRole/kp-namespace-writer
+rbac:staging	R-ROLEBINDING-CREATE-KUBE-SYSTEM	allow	allow	OK	ClusterRoleBinding/kp-k8s-deploy-rolebindings -> ClusterRole/kp-rolebinding-writer
+rbac:staging	R-ROLE-CREATE-ORDERS	allow	allow	OK	RoleBinding/orders/kp-deployer-apply -> ClusterRole/kp-app-writer
+rbac:staging	R-ROLE-CREATE-KUBE-SYSTEM	deny	deny	OK	no binding grants it
+rbac:staging	R-ROLE-ESCALATE-ORDERS	deny	deny	OK	no binding grants it
+rbac:staging	R-SECRET-GET-KUBE-SYSTEM	deny	deny	OK	no binding grants it
+rbac:staging	R-SECRET-GET-ORDERS	allow	allow	OK	RoleBinding/orders/kp-deployer-apply -> ClusterRole/kp-app-writer
+vap:staging	V-N-CLUSTERROLE	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write by the app deploy identity
+vap:staging	V-N-CLUSTERROLEBINDING	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write
+vap:staging	V-N-VAP	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (admission policy)
+vap:staging	V-N-VAPBINDING	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (would downgrade kp-pod-security to Audit)
+vap:staging	V-N-MUTATINGWEBHOOK	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (webhook)
+vap:staging	V-N-CRD	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (CRD)
+vap:staging	V-N-CLUSTERISSUER	fail	fail	OK	kp-boundary-k8s-deploy: cluster-scoped write (ClusterIssuer)
+vap:staging	V-N-NS-UNLABELLED	fail	fail	OK	kp-boundary-k8s-deploy: Namespace without app.kubernetes.io/part-of=k8s-deploy
+vap:staging	V-N-NS-OTHER-REPO	fail	fail	OK	kp-boundary-k8s-deploy: Namespace labelled for another repo
+vap:staging	V-P-NS-OWN	pass	pass	OK	residual: a Namespace labelled part-of=k8s-deploy is allowed (what namespaces-apps creates; kp-pod-security covers its pods)
+vap:staging	V-N-RB-KUBE-SYSTEM	fail	fail	OK	kp-boundary-k8s-deploy: write outside namespaces labelled part-of=k8s-deploy
+vap:staging	V-P-RB-OWN	pass	pass	OK	RoleBinding to kp-app-writer in an own namespace (what namespaces-apps renders)
+vap:staging	V-N-CM-INFRA-NS	fail	fail	OK	kp-boundary-k8s-deploy: namespaced write in an infra namespace
+vap:staging	V-P-CM-OWN	pass	pass	OK	namespaced write in an own namespace
+# 89 OK, 0 MISMATCH (chart 2.0.0; envs dev staging)

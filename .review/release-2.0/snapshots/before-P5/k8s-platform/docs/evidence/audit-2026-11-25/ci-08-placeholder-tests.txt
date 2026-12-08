@@ -1,0 +1,166 @@
+# CI-08 — placeholder gate tests (audit 2026-11-25). Generated 2026-11-25T09:48:53Z
+Script: k8s-platform/scripts/validate-repo.sh, step placeholders:<env>
+Paths checked (relative to the consumer repo root, only those that exist): environments/<env>.yaml, deploy/<env>/,
+  services/<env>/, clusters/<env>/, rbac/<env>.yaml
+Pattern: any line containing 'CHANGEME' (case-sensitive, unchanged from before). Comment lines count (fails closed).
+Skipped: files named secrets.yaml and secrets.*.enc.yaml (SOPS; never read). .git/.validate are not under these paths.
+Output: file:line numbers only, never the line content. Severity unchanged: FAIL for prod, WARN for other envs.
+grep error (rc>1) -> FAIL. No file found -> FAIL (cannot happen: environments/<env>.yaml is required at startup).
+
+Fixtures (scratchpad, deleted with it; real repos untouched — k8s-deploy diffed identical to backup after the runs):
+  t1 deploy-like: deploy/prod/app1/values.yaml line 4 has CHANGEME; deploy/prod/app1/secrets.yaml has CHANGEME (must be skipped);
+     deploy/dev/app1/values.yaml has CHANGEME
+  t2 infra-like : clusters/prod/infra/ingress-nginx/values.yaml.gotmpl:2 and rbac/prod.yaml:2 have CHANGEME; rbac/dev.yaml:1 too
+  t3 service-like: services/prod/cache/values.yaml:2
+  t4 clean, no deploy/services/clusters/rbac directories at all
+  t5 clean, deploy/prod and services/prod present without placeholders
+  t6 copy of the real k8s-deploy
+  t7 unreadable deploy/prod/app1/values.yaml (chmod 000) -> grep error
+NEW = current script, OLD = audit-baseline script from the backup. Command: cd <fixture> && validate-repo.sh --only placeholders <env...>
+
+| Test | Expectation | NEW | OLD |
+|---|---|---|---|
+| t1 prod (negative, deploy/prod) | FAIL, secrets.yaml skipped | FAIL 1 line deploy/prod/app1/values.yaml:4, exit 1 | PASS (missed), exit 0 |
+| t2 prod (negative, clusters/prod + rbac/prod.yaml) | FAIL | FAIL 2 lines, exit 1 | PASS (missed), exit 0 |
+| t3 prod (negative, services/prod) | FAIL | FAIL 1 line, exit 1 | PASS (missed), exit 0 |
+| t4 prod (positive, missing dirs) | PASS, no error | PASS, exit 0 | PASS, exit 0 |
+| t5 prod (positive, clean data) | PASS | PASS, exit 0 | PASS, exit 0 |
+| t6 prod (real k8s-deploy copy) | FAIL incl. orders-api 12,85,92,147 | FAIL 7 lines: deploy/prod/orders-api/values.yaml:12,85,92,147 environments/prod.yaml:11,12,17, exit 1 | FAIL 3 lines (env file only), exit 1 |
+| t2 dev (non-prod) | WARN, exit 0 | WARN rbac/dev.yaml:1, exit 0 | — |
+| t6 dev+staging+prod | WARN, WARN, FAIL | WARN 7, WARN 7, FAIL 7, exit 1 | — |
+| t7 prod (grep error) | FAIL (fail closed) | FAIL "grep failed (rc=2)", exit 1 | — |
+
+Limitations: case-sensitive (a lowercase 'changeme' is not caught, same as before); a CHANGEME inside a YAML comment counts
+(fails closed; no prod file has one today); placeholders inside SOPS-encrypted files are not checked; the real
+deploy/prod/orders-api/values.yaml placeholders were NOT changed (production values need a separate decision).
+CI runtime (GitLab job placeholders:prod / apply:prod) NOT TESTED.
+
+## Raw runs
+### NEW t1  cwd=fixtures/t1  args: --only placeholders prod
+FAIL  placeholders:prod      1 CHANGEME line(s): deploy/prod/app1/values.yaml:4
+exit=1
+
+### OLD t1  cwd=fixtures/t1  args: --only placeholders prod
+PASS  placeholders:prod      none
+exit=0
+
+### NEW t2  cwd=fixtures/t2  args: --only placeholders prod
+FAIL  placeholders:prod      2 CHANGEME line(s): clusters/prod/infra/ingress-nginx/values.yaml.gotmpl:2 rbac/prod.yaml:2
+exit=1
+
+### OLD t2  cwd=fixtures/t2  args: --only placeholders prod
+PASS  placeholders:prod      none
+exit=0
+
+### NEW t3  cwd=fixtures/t3  args: --only placeholders prod
+FAIL  placeholders:prod      1 CHANGEME line(s): services/prod/cache/values.yaml:2
+exit=1
+
+### OLD t3  cwd=fixtures/t3  args: --only placeholders prod
+PASS  placeholders:prod      none
+exit=0
+
+### NEW t4  cwd=fixtures/t4  args: --only placeholders prod
+PASS  placeholders:prod      none in environments/prod.yaml
+exit=0
+
+### OLD t4  cwd=fixtures/t4  args: --only placeholders prod
+PASS  placeholders:prod      none
+exit=0
+
+### NEW t5  cwd=fixtures/t5  args: --only placeholders prod
+PASS  placeholders:prod      none in environments/prod.yaml deploy/prod services/prod
+exit=0
+
+### OLD t5  cwd=fixtures/t5  args: --only placeholders prod
+PASS  placeholders:prod      none
+exit=0
+
+### NEW t6  cwd=fixtures/t6  args: --only placeholders prod
+FAIL  placeholders:prod      7 CHANGEME line(s): deploy/prod/orders-api/values.yaml:12,85,92,147 environments/prod.yaml:11,12,17
+exit=1
+
+### OLD t6  cwd=fixtures/t6  args: --only placeholders prod
+FAIL  placeholders:prod      3 CHANGEME line(s) in environments/prod.yaml
+exit=1
+
+### NEW t2 dev (rbac/dev.yaml only)  cwd=fixtures/t2  args: --only placeholders dev
+exit=2
+
+### NEW t2 dev  cwd=fixtures/t2  args: --only placeholders dev
+WARN  placeholders:dev       1 CHANGEME line(s): rbac/dev.yaml:1 (blocks deploy, not render)
+exit=0
+
+### NEW t6 dev+staging+prod  cwd=fixtures/t6  args: --only placeholders dev staging prod
+WARN  placeholders:dev       7 CHANGEME line(s): deploy/dev/orders-api/values.yaml:12,82,89,141 environments/dev.yaml:11,12,17 (blocks deploy, not render)
+WARN  placeholders:staging   7 CHANGEME line(s): deploy/staging/orders-api/values.yaml:12,81,88,142 environments/staging.yaml:11,12,17 (blocks deploy, not render)
+FAIL  placeholders:prod      7 CHANGEME line(s): deploy/prod/orders-api/values.yaml:12,85,92,147 environments/prod.yaml:11,12,17
+exit=1
+
+### NEW t7 unreadable deploy/prod/app1/values.yaml (chmod 000)  args: --only placeholders prod
+FAIL  placeholders:prod      grep failed (rc=2) on environments/prod.yaml deploy/prod
+exit=1
+
+## Source diff
+--- a/k8s-platform/scripts/validate-repo.sh
++++ b/k8s-platform/scripts/validate-repo.sh
+@@ -8,7 +8,9 @@
+ #     yamllint      YAML syntax/style of the repo (ci/yamllint.yaml of k8s-platform; *.gotmpl excluded)
+ #     sops          every secrets file is SOPS-encrypted (sops.mac + ENC[...] under data/stringData)
+ #     schema:<env>  helmfile parses environments/<env>.yaml (schema, ownership, discovery) -> `helmfile list`
+-#     placeholders:<env>  CHANGEME- left in environments/<env>.yaml: FAIL for prod, WARN otherwise
++#     placeholders:<env>  CHANGEME left in the files deployed for <env>: environments/<env>.yaml, deploy/<env>/,
++#                   services/<env>/, clusters/<env>/, rbac/<env>.yaml (those that exist; SOPS secrets files skipped).
++#                   FAIL for prod, WARN otherwise. Reports file:line only, never the line content.
+ #     template:<env> helmfile template, one directory per release (.validate/rendered/<env>/<release>.yaml)
+ #     kubeconform:<env> rendered manifests against Kubernetes <kubeVersion> schemas (+ CRDs catalog, network)
+ #     policy:<env>  Kyverno (policy/kyverno of k8s-platform) on every release except namespaces-*; namespaces-*
+@@ -111,15 +113,41 @@
+   fi
+ }
+ 
++# Env-scoped paths a repository deploys for <env>, only those present in this repo (audit 2026-11-25, CI-08):
++# environments/<env>.yaml (every repo), deploy/<env>/ (k8s-deploy), services/<env>/ (k8s-platform-service),
++# clusters/<env>/ and rbac/<env>.yaml (k8s-cluster-infra).
++placeholder_paths() { # env
++  local p
++  for p in "environments/$1.yaml" "deploy/$1" "services/$1" "clusters/$1" "rbac/$1.yaml"; do
++    if [[ -e "${p}" ]]; then printf '%s\n' "${p}"; fi
++  done
++}
++
++# SOPS secrets files are skipped: their values are ciphertext and are not read here. Any line containing CHANGEME
++# counts, comments included (fails closed). grep errors fail the step instead of passing it.
+ step_placeholders() { # env
+-  local n
+-  n="$(grep -c 'CHANGEME' "environments/$1.yaml" || true)"
+-  if [[ "${n}" -eq 0 ]]; then
+-    record PASS "placeholders:$1" "none"
+-  elif [[ "$1" == "prod" ]]; then
+-    record FAIL "placeholders:$1" "${n} CHANGEME line(s) in environments/$1.yaml"
++  local p f paths=() files=() hits rc=0 n where
++  while IFS= read -r p; do paths+=("${p}"); done < <(placeholder_paths "$1")
++  while IFS= read -r f; do files+=("${f}"); done < <(find "${paths[@]}" -type f ! -name secrets.yaml ! -name 'secrets.*.enc.yaml' | LC_ALL=C sort)
++  if [[ ${#files[@]} -eq 0 ]]; then
++    record FAIL "placeholders:$1" "no files found in ${paths[*]}"
++    return 0
++  fi
++  hits="$(grep -nH 'CHANGEME' "${files[@]}")" || rc=$?
++  if [[ "${rc}" -gt 1 ]]; then
++    record FAIL "placeholders:$1" "grep failed (rc=${rc}) on ${paths[*]}"
++    return 0
++  fi
++  if [[ -z "${hits}" ]]; then
++    record PASS "placeholders:$1" "none in ${paths[*]}"
++    return 0
++  fi
++  n="$(grep -c . <<<"${hits}")"
++  where="$(cut -d: -f1,2 <<<"${hits}" | awk -F: '{ l[$1] = ($1 in l) ? l[$1] "," $2 : $2 } END { for (f in l) print f ":" l[f] }' | LC_ALL=C sort | paste -s -d' ' -)"
++  if [[ "$1" == "prod" ]]; then
++    record FAIL "placeholders:$1" "${n} CHANGEME line(s): ${where}"
+   else
+-    record WARN "placeholders:$1" "${n} CHANGEME line(s) in environments/$1.yaml (blocks deploy, not render)"
++    record WARN "placeholders:$1" "${n} CHANGEME line(s): ${where} (blocks deploy, not render)"
+   fi
+ }
+ 

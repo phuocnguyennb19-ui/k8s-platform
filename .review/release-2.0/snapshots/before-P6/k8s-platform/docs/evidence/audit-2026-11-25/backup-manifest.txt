@@ -1,0 +1,28 @@
+# Backup manifest — Remediation Wave 1 (audit 2026-11-25)
+Backup path : /Users/dylansmartbit.one/backups/kubernetes-2026-11-25-wave1
+Source      : /Users/dylansmartbit.one/Dylan/kubernetes
+Method      : cp -Rp (full tree, permissions and timestamps preserved), taken before any edit
+Size        :  39M
+Files       : 1874 (excluding .DS_Store)
+Verification: sha256 of every file in source and backup compared with diff -q -> identical (no differences)
+In git      : no — outside the ~/Dylan repo and outside the session scratchpad (scratchpad is wiped on reboot)
+Retention   : not deleted by this task; removal is the user's decision
+
+Compare current tree with the backup:
+  diff -rq "/Users/dylansmartbit.one/backups/kubernetes-2026-11-25-wave1" "/Users/dylansmartbit.one/Dylan/kubernetes"
+Per-file diff:
+  diff -u "/Users/dylansmartbit.one/backups/kubernetes-2026-11-25-wave1/<repo>/<path>" "/Users/dylansmartbit.one/Dylan/kubernetes/<repo>/<path>"
+Restore one file (user action):
+  cp -p "/Users/dylansmartbit.one/backups/kubernetes-2026-11-25-wave1/<repo>/<path>" "/Users/dylansmartbit.one/Dylan/kubernetes/<repo>/<path>"
+
+Differences at the end of Wave 1 (diff -rq, evidence files and audit docs excluded from this list are listed in final-git-status.txt):
+Files BACKUP/k8s-cluster-infra/CODEOWNERS and NOW/k8s-cluster-infra/CODEOWNERS differ
+Files BACKUP/k8s-deploy/CODEOWNERS and NOW/k8s-deploy/CODEOWNERS differ
+Only in NOW/k8s-platform: .shellcheckrc
+Only in NOW/k8s-platform/docs: AUDIT-2026-11-25.md
+Files BACKUP/k8s-platform/scripts/ci-helmfile.sh and NOW/k8s-platform/scripts/ci-helmfile.sh differ
+Files BACKUP/k8s-platform/scripts/e2e.sh and NOW/k8s-platform/scripts/e2e.sh differ
+Files BACKUP/k8s-platform/scripts/validate-repo.sh and NOW/k8s-platform/scripts/validate-repo.sh differ
+Files BACKUP/k8s-platform/scripts/verify-chart.sh and NOW/k8s-platform/scripts/verify-chart.sh differ
+Files BACKUP/k8s-platform/scripts/verify.sh and NOW/k8s-platform/scripts/verify.sh differ
+Files BACKUP/k8s-platform-service/CODEOWNERS and NOW/k8s-platform-service/CODEOWNERS differ

@@ -1,0 +1,4 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: UserInfo
+metadata: {name: admin}
+userInfo: {username: ci-admin, groups: ["system:masters", "system:authenticated"]}

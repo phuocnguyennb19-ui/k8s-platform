@@ -1,0 +1,10 @@
+# Temporary e2e cluster: 1 control-plane + 3 workers (anti-affinity / topologySpread need >1 node).
+# Zone labels (topology.kubernetes.io/zone=e2e-zone-{a,b,c}) are set by e2e.sh with kubectl after creation,
+# so this file works with any kind release. Node image is pinned by e2e.sh (--image).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+  - role: worker

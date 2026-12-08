@@ -1,0 +1,26 @@
+# K2: scope of policy/kyverno on the cluster = the scope the repo gives it in CI (scripts/validate-repo.sh step policy:
+# only app/service releases of consumer repos; docs/DECISIONS.md: "kiểm CI trên manifest"). The 7 policies are installed
+# UNCHANGED (validationActions Deny, no namespaceSelector); this exception, the same kind validate-repo.sh generates for
+# allowlists, exempts every object that is NOT in a namespace of a consumer repo (label app.kubernetes.io/part-of
+# k8s-deploy or k8s-platform-service), i.e. infra (ingress-nginx) and cluster-scoped objects. Without it the dev
+# ingress-nginx itself fails 9 checks (evidence/k2/ingress-nginx-kyverno-offline.txt).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: platform-scope-consumer-namespaces
+  namespace: kyverno
+spec:
+  policyRefs:
+    - {name: disallow-admin-bindings, kind: ValidatingPolicy}
+    - {name: disallow-cluster-scoped, kind: ValidatingPolicy}
+    - {name: disallow-node-pinning, kind: ValidatingPolicy}
+    - {name: disallow-privileged-pods, kind: ValidatingPolicy}
+    - {name: disallow-service-externalips, kind: ValidatingPolicy}
+    - {name: require-pinned-images, kind: ValidatingPolicy}
+    - {name: require-resources-and-probes, kind: ValidatingPolicy}
+  matchConditions:
+    - name: not-in-consumer-namespace
+      expression: >-
+        namespaceObject == null || !has(namespaceObject.metadata.labels) ||
+        !('app.kubernetes.io/part-of' in namespaceObject.metadata.labels) ||
+        !(namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])

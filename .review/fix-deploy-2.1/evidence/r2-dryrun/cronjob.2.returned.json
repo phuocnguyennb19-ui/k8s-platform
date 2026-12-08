@@ -1,0 +1,110 @@
+{
+    "apiVersion": "batch/v1",
+    "kind": "CronJob",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"batch/v1\",\"kind\":\"CronJob\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/component\":\"cronjob-tick\",\"app.kubernetes.io/instance\":\"cronjob\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"cronjob\",\"app.kubernetes.io/version\":\"1.37.0\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"cronjob-tick\",\"namespace\":\"kp-test\"},\"spec\":{\"concurrencyPolicy\":\"Forbid\",\"jobTemplate\":{\"metadata\":{\"labels\":{\"app.kubernetes.io/component\":\"cronjob-tick\",\"app.kubernetes.io/instance\":\"cronjob\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"cronjob\",\"app.kubernetes.io/version\":\"1.37.0\",\"helm.sh/chart\":\"universal-app-2.1.0\"}},\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"checksum/config\":\"145027419eb45d7b5a289f7ca36a1ea3a27d4a7fd2e73cb04e9b16b41bb41740\"},\"labels\":{\"app.kubernetes.io/component\":\"cronjob-tick\",\"app.kubernetes.io/instance\":\"cronjob\",\"app.kubernetes.io/name\":\"cronjob\"}},\"spec\":{\"automountServiceAccountToken\":false,\"containers\":[{\"command\":[\"sh\",\"-c\",\"date\"],\"envFrom\":[{\"configMapRef\":{\"name\":\"cronjob\"}}],\"image\":\"busybox:1.37.0\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"app\",\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true}}],\"restartPolicy\":\"Never\",\"securityContext\":{\"fsGroup\":10001,\"runAsGroup\":10001,\"runAsNonRoot\":true,\"runAsUser\":10001,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"cronjob\"}}}},\"schedule\":\"*/10 * * * *\"}}\n",
+            "meta.helm.sh/release-name": "cronjob",
+            "meta.helm.sh/release-namespace": "kp-test"
+        },
+        "creationTimestamp": "2026-12-01T06:16:34Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/component": "cronjob-tick",
+            "app.kubernetes.io/instance": "cronjob",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "cronjob",
+            "app.kubernetes.io/version": "1.37.0",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "cronjob-tick",
+        "namespace": "kp-test",
+        "resourceVersion": "2112",
+        "uid": "0915c927-be99-4b8d-831c-3be5bf290fad"
+    },
+    "spec": {
+        "concurrencyPolicy": "Forbid",
+        "failedJobsHistoryLimit": 1,
+        "jobTemplate": {
+            "metadata": {
+                "creationTimestamp": null,
+                "labels": {
+                    "app.kubernetes.io/component": "cronjob-tick",
+                    "app.kubernetes.io/instance": "cronjob",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "cronjob",
+                    "app.kubernetes.io/version": "1.37.0",
+                    "helm.sh/chart": "universal-app-2.1.0"
+                }
+            },
+            "spec": {
+                "template": {
+                    "metadata": {
+                        "annotations": {
+                            "checksum/config": "145027419eb45d7b5a289f7ca36a1ea3a27d4a7fd2e73cb04e9b16b41bb41740"
+                        },
+                        "creationTimestamp": null,
+                        "labels": {
+                            "app.kubernetes.io/component": "cronjob-tick",
+                            "app.kubernetes.io/instance": "cronjob",
+                            "app.kubernetes.io/name": "cronjob"
+                        }
+                    },
+                    "spec": {
+                        "automountServiceAccountToken": false,
+                        "containers": [
+                            {
+                                "command": [
+                                    "sh",
+                                    "-c",
+                                    "date"
+                                ],
+                                "envFrom": [
+                                    {
+                                        "configMapRef": {
+                                            "name": "cronjob"
+                                        }
+                                    }
+                                ],
+                                "image": "busybox:1.37.0",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "app",
+                                "resources": {},
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "readOnlyRootFilesystem": true
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File"
+                            }
+                        ],
+                        "dnsPolicy": "ClusterFirst",
+                        "restartPolicy": "Never",
+                        "schedulerName": "default-scheduler",
+                        "securityContext": {
+                            "fsGroup": 10001,
+                            "runAsGroup": 10001,
+                            "runAsNonRoot": true,
+                            "runAsUser": 10001,
+                            "seccompProfile": {
+                                "type": "RuntimeDefault"
+                            }
+                        },
+                        "serviceAccount": "cronjob",
+                        "serviceAccountName": "cronjob",
+                        "terminationGracePeriodSeconds": 30
+                    }
+                }
+            }
+        },
+        "schedule": "*/10 * * * *",
+        "successfulJobsHistoryLimit": 3,
+        "suspend": false
+    },
+    "status": {}
+}

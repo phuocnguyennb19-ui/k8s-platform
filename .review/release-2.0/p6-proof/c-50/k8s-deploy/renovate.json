@@ -1,0 +1,4 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>CHANGEME-gitlab-group/k8s-platform//renovate/consumers"]
+}

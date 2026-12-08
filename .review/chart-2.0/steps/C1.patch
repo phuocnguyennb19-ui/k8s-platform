@@ -1,0 +1,180 @@
+diff -ruN a/charts/universal-app/templates/extra-objects.yaml b/charts/universal-app/templates/extra-objects.yaml
+--- a/charts/universal-app/templates/extra-objects.yaml
++++ b/charts/universal-app/templates/extra-objects.yaml
+@@ -1,15 +1,59 @@
+-{{- /* Pods come only from deployment, workers, jobs and cronJobs, whose pod spec the chart checks (extraPodSpec
+-       allowlist, no hostPath); extraObjects would bypass those checks, so it may not render a Pod or a pod controller. */}}
++{{- /* extraObjects is an allowlist of kinds (2.0.0), keyed by kind and API group, in one of two modes:
++       - app (default): namespaced kinds an application needs, only in the release's own namespace. RBAC, admission,
++         CRDs, cluster-scoped kinds and anything not listed (custom resources that create pods included) fail.
++       - infrastructure (platform.extraObjects.mode): adds the kinds the platform's object-carrier releases render
++         (namespaces-*, platform-rbac, platform-vap, cluster-issuers). Set only by the platform layer (helmfile of the
++         platform repos), never by application values.
++       Pods and pod controllers fail in both modes: workloads come from deployment, workers, jobs and cronJobs, whose pod
++       spec the chart checks (extraPodSpec allowlist, no hostPath). */}}
++{{- $mode := toString (dig "extraObjects" "mode" "app" (.Values.platform | default dict)) }}
++{{- if not (has $mode (list "app" "infrastructure")) }}{{ fail (printf "universal-app: platform.extraObjects.mode must be app or infrastructure (got %q)" $mode) }}{{ end }}
++{{- $ns := include "universal-app.namespace" . }}
+ {{- $podKinds := list "Pod" "PodTemplate" "ReplicationController" "ReplicaSet" "Deployment" "StatefulSet" "DaemonSet" "Job" "CronJob" }}
++{{- $appKinds := list "ConfigMap" "Secret" "Service" "ServiceAccount" "PersistentVolumeClaim" "NetworkPolicy.networking.k8s.io" "ExternalSecret.external-secrets.io" "SecretStore.external-secrets.io" }}
++{{- $infraKinds := concat $appKinds (list "Namespace" "Role.rbac.authorization.k8s.io" "RoleBinding.rbac.authorization.k8s.io" "ClusterRole.rbac.authorization.k8s.io" "ClusterRoleBinding.rbac.authorization.k8s.io" "ValidatingAdmissionPolicy.admissionregistration.k8s.io" "ValidatingAdmissionPolicyBinding.admissionregistration.k8s.io" "ClusterIssuer.cert-manager.io") }}
++{{- $allowed := ternary $infraKinds $appKinds (eq $mode "infrastructure") }}
++{{- $clusterScoped := list "Namespace" "Node" "PersistentVolume" "StorageClass.storage.k8s.io" "CSIDriver.storage.k8s.io" "PriorityClass.scheduling.k8s.io" "RuntimeClass.node.k8s.io" "IngressClass.networking.k8s.io" "APIService.apiregistration.k8s.io" "ClusterIssuer.cert-manager.io" "ClusterSecretStore.external-secrets.io" "ClusterExternalSecret.external-secrets.io" }}
+ {{- range $i, $item := .Values.extraObjects }}
+ {{- $rendered := tpl (ternary $item (toYaml $item) (kindIs "string" $item)) $ }}
+ {{- range $doc := regexSplit "(?m)^---[ \t]*$" $rendered -1 }}
+ {{- $obj := fromYaml $doc }}
+-{{- $kinds := list (toString ($obj.kind | default "")) }}
+-{{- if eq (index $kinds 0) "List" }}{{ range ($obj.items | default list) }}{{ $kinds = append $kinds (toString (dig "kind" "" .)) }}{{ end }}{{ end }}
+-{{- range $kinds }}
+-{{- if has . $podKinds }}
+-{{- fail (printf "universal-app: extraObjects[%d] renders a %s; workloads come from deployment, workers, jobs and cronJobs (the chart checks their pod spec), not from extraObjects" $i .) }}
++{{- if hasKey $obj "Error" }}{{ fail (printf "universal-app: extraObjects[%d] is not valid YAML after tpl: %s" $i $obj.Error) }}{{ end }}
++{{- if $obj }}
++{{- $objs := list $obj }}
++{{- if eq (toString $obj.kind) "List" }}{{ $objs = $obj.items | default list }}{{ end }}
++{{- range $o := $objs }}
++{{- $kind := toString (dig "kind" "" $o) }}
++{{- $api := toString (dig "apiVersion" "" $o) }}
++{{- $group := ternary (first (splitList "/" $api)) "" (contains "/" $api) }}
++{{- $key := ternary $kind (printf "%s.%s" $kind $group) (eq $group "") }}
++{{- $what := printf "extraObjects[%d] renders a %s" $i (ternary (printf "%s (%s)" $kind $api) $kind (ne $api "")) }}
++{{- if has $kind $podKinds }}
++{{- fail (printf "universal-app: %s; workloads come from deployment, workers, jobs and cronJobs (the chart checks their pod spec), not from extraObjects" $what) }}
++{{- end }}
++{{- if not (has $key $allowed) }}
++{{- if eq $mode "infrastructure" }}
++{{- fail (printf "universal-app: %s, which is not in the infrastructure-mode allowlist (%s); add the kind to the chart's allowlist through a reviewed chart change" $what (join ", " $infraKinds)) }}
++{{- else if eq $group "rbac.authorization.k8s.io" }}
++{{- fail (printf "universal-app: %s; an application gets RBAC from rbac.rules and rbac.clusterRoles (Role/RoleBinding in its own namespace); cluster-wide RBAC belongs to the platform's infrastructure releases" $what) }}
++{{- else if eq $group "admissionregistration.k8s.io" }}
++{{- fail (printf "universal-app: %s; webhooks and admission policies are platform objects (k8s-cluster-infra), never part of an application release" $what) }}
++{{- else if eq $group "apiextensions.k8s.io" }}
++{{- fail (printf "universal-app: %s; CRDs are installed by the platform (k8s-cluster-infra), never by an application release" $what) }}
++{{- else if has $key $clusterScoped }}
++{{- fail (printf "universal-app: %s, a cluster-scoped kind; an application release creates only namespaced objects in its own namespace (cluster objects belong to the platform's infrastructure releases)" $what) }}
++{{- else }}
++{{- fail (printf "universal-app: %s, which is not in the extraObjects allowlist of an application release (%s); use the chart's own values for workloads, Services, config and RBAC, or ask the platform team to review the kind" $what (join ", " $appKinds)) }}
++{{- end }}
++{{- end }}
++{{- /* A Secret of this type makes the token controller mint a long-lived token for any ServiceAccount it names. */}}
++{{- if and (eq $key "Secret") (eq (toString (dig "type" "" $o)) "kubernetes.io/service-account-token") }}
++{{- fail (printf "universal-app: extraObjects[%d] is a Secret of type kubernetes.io/service-account-token, which mints a long-lived ServiceAccount token; use the projected token of the pod's ServiceAccount instead" $i) }}
++{{- end }}
++{{- $objNs := toString (dig "metadata" "namespace" "" $o) }}
++{{- if and (eq $mode "app") $objNs (ne $objNs $ns) }}
++{{- fail (printf "universal-app: %s with metadata.namespace %q, but this release deploys to %q; an application release creates objects only in its own namespace (drop metadata.namespace)" $what $objNs $ns) }}
++{{- end }}
+ {{- end }}
+ {{- end }}
+ {{- end }}
+diff -ruN a/charts/universal-app/tests/validate.sh b/charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh
++++ b/charts/universal-app/tests/validate.sh
+@@ -148,6 +148,38 @@
+ expect_fail "extraObjects DaemonSet (string, 2nd doc)" "extraObjects\[1\] renders a DaemonSet"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"a"}},"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b}\n---\napiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: c}"]'
+ expect_fail "extraObjects Deployment in a List"       "extraObjects\[0\] renders a Deployment"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"x"}}]}]'
+ expect_fail "extraObjects Job via tpl"                "extraObjects\[0\] renders a Job"                  --set-json 'extraObjects=["apiVersion: batch/v1\nkind: {{ \"Job\" }}\nmetadata: {name: x}"]'
++# 2.0.0 C1: extraObjects is an allowlist of kinds. App mode (default): namespaced app kinds in the release namespace only.
++eo() { printf 'extraObjects=[{"apiVersion":"%s","kind":"%s","metadata":{"name":"x"%s}%s}]' "$1" "$2" "${3:+,\"namespace\":\"$3\"}" "${4:-}"; }
++INFRA=(--set platform.extraObjects.mode=infrastructure)
++expect_fail "app mode: Namespace (cluster-scoped)"     "renders a Namespace (v1), a cluster-scoped kind"          --set-json "$(eo v1 Namespace)"
++expect_fail "app mode: PriorityClass (cluster-scoped)" "a cluster-scoped kind"                                     --set-json "$(eo scheduling.k8s.io/v1 PriorityClass)"
++expect_fail "app mode: ClusterIssuer (cluster-scoped)" "renders a ClusterIssuer (cert-manager.io/v1), a cluster-scoped kind" --set-json "$(eo cert-manager.io/v1 ClusterIssuer)"
++expect_fail "app mode: Role"                            "renders a Role (rbac.authorization.k8s.io/v1); an application gets RBAC from rbac.rules" --set-json "$(eo rbac.authorization.k8s.io/v1 Role)"
++expect_fail "app mode: RoleBinding"                     "renders a RoleBinding (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 RoleBinding)"
++expect_fail "app mode: ClusterRole"                     "renders a ClusterRole (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 ClusterRole)"
++expect_fail "app mode: ClusterRoleBinding"              "renders a ClusterRoleBinding (rbac.authorization.k8s.io/v1); an application gets RBAC" --set-json "$(eo rbac.authorization.k8s.io/v1 ClusterRoleBinding)"
++expect_fail "app mode: MutatingWebhookConfiguration"    "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 MutatingWebhookConfiguration)"
++expect_fail "app mode: ValidatingWebhookConfiguration"  "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingWebhookConfiguration)"
++expect_fail "app mode: ValidatingAdmissionPolicy"       "webhooks and admission policies are platform objects"     --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy)"
++expect_fail "app mode: ValidatingAdmissionPolicyBinding" "webhooks and admission policies are platform objects"    --set-json "$(eo admissionregistration.k8s.io/v1 ValidatingAdmissionPolicyBinding)"
++expect_fail "app mode: CustomResourceDefinition"        "CRDs are installed by the platform"                       --set-json "$(eo apiextensions.k8s.io/v1 CustomResourceDefinition)"
++expect_fail "app mode: KEDA ScaledJob (not listed)"     "renders a ScaledJob (keda.sh/v1alpha1), which is not in the extraObjects allowlist" --set-json "$(eo keda.sh/v1alpha1 ScaledJob)"
++expect_fail "app mode: Argo Rollout (not listed)"       "renders a Rollout (argoproj.io/v1alpha1), which is not in the extraObjects allowlist" --set-json "$(eo argoproj.io/v1alpha1 Rollout)"
++expect_fail "app mode: ConfigMap of another group"      "renders a ConfigMap (evil.example.com/v1), which is not in the extraObjects allowlist" --set-json "$(eo evil.example.com/v1 ConfigMap)"
++expect_fail "app mode: object without kind"             "renders a  (v1), which is not in the extraObjects allowlist" --set-json 'extraObjects=[{"apiVersion":"v1","metadata":{"name":"x"}}]'
++expect_fail "app mode: namespace of another release"    'renders a ConfigMap (v1) with metadata.namespace "other", but this release deploys to "default"' --set-json "$(eo v1 ConfigMap other)"
++expect_fail "app mode: other namespace via namespaceOverride" 'with metadata.namespace "demo", but this release deploys to "shop"' --set namespaceOverride=shop --set-json "$(eo v1 ConfigMap demo)"
++expect_fail "app mode: other namespace inside a List"   'renders a Secret (v1) with metadata.namespace "kube-system"' --set-json 'extraObjects=[{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","namespace":"kube-system"}}]}]'
++expect_fail "app mode: RBAC in a tpl string"            "renders a ClusterRoleBinding"                             --set-json 'extraObjects=["apiVersion: rbac.authorization.k8s.io/v1\nkind: {{ \"ClusterRoleBinding\" }}\nmetadata: {name: x}"]'
++expect_fail "service-account-token Secret (app)"        "kubernetes.io/service-account-token, which mints a long-lived" --set-json "$(eo v1 Secret '' ',"type":"kubernetes.io/service-account-token"')"
++expect_fail "service-account-token Secret (infra)"      "kubernetes.io/service-account-token, which mints a long-lived" "${INFRA[@]}" --set-json "$(eo v1 Secret '' ',"type":"kubernetes.io/service-account-token"')"
++expect_fail "infra mode: Pod still refused"             "renders a Pod (v1); workloads come from"                  "${INFRA[@]}" --set-json "$(eo v1 Pod)"
++expect_fail "infra mode: DaemonSet still refused"       "renders a DaemonSet (apps/v1); workloads come from"       "${INFRA[@]}" --set-json "$(eo apps/v1 DaemonSet)"
++expect_fail "infra mode: webhook not in allowlist"      "renders a MutatingWebhookConfiguration (admissionregistration.k8s.io/v1), which is not in the infrastructure-mode allowlist" "${INFRA[@]}" --set-json "$(eo admissionregistration.k8s.io/v1 MutatingWebhookConfiguration)"
++expect_fail "infra mode: CRD not in allowlist"          "which is not in the infrastructure-mode allowlist"        "${INFRA[@]}" --set-json "$(eo apiextensions.k8s.io/v1 CustomResourceDefinition)"
++expect_fail "infra mode: ClusterSecretStore not listed" "which is not in the infrastructure-mode allowlist"        "${INFRA[@]}" --set-json "$(eo external-secrets.io/v1 ClusterSecretStore)"
++expect_fail "schema: unknown extraObjects mode"         "/platform/extraObjects/mode"                              --set platform.extraObjects.mode=all
++expect_fail "unknown mode without schema"               "platform.extraObjects.mode must be app or infrastructure" --skip-schema-validation --set platform.extraObjects.mode=all --set-json "$(eo v1 ConfigMap)"
+ # 1.5.0 C2: a Utilization target needs the request on container app (main and workers), unless allowMissingRequests.
+ expect_fail "HPA cpu target without cpu request"      "autoscaling scales on cpu utilization but container app has no deployment.resources.requests.cpu" --set autoscaling.enabled=true
+ expect_fail "HPA without metrics (K8s default cpu)"   "autoscaling scales on cpu utilization"            --set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=null
+@@ -325,6 +357,15 @@
+   expect_render "preset: shared block on main" 'select(.kind == "Deployment" and .metadata.name == "demo") | .spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}"
+   expect_render "preset: worker block replaces whole" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "kubernetes.io/hostname" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard
+   expect_render "preset: worker repeats topologyKey" 'select(.metadata.name == "demo-w") | .spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey' "topology.kubernetes.io/zone" "${PRESET[@]}" --set workers.w.podAntiAffinityPreset.type=hard --set workers.w.podAntiAffinityPreset.topologyKey=topology.kubernetes.io/zone
++
++  # 2.0.0 C1: what each mode accepts.
++  eo_kinds='[select(.metadata.name == "eo") | .kind] | sort | join(",")'
++  APP_EO='extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"Secret","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"Service","metadata":{"name":"eo","namespace":"demo"},"spec":{"ports":[{"port":80}]}},{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"eo"}},{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"name":"eo"},"spec":{"podSelector":{}}},{"apiVersion":"external-secrets.io/v1","kind":"ExternalSecret","metadata":{"name":"eo"}},{"apiVersion":"external-secrets.io/v1","kind":"SecretStore","metadata":{"name":"eo"}}]'
++  expect_render "app mode: allowlist renders" "$eo_kinds" "ConfigMap,ExternalSecret,NetworkPolicy,PersistentVolumeClaim,Secret,SecretStore,Service,ServiceAccount" -n demo --set-json "$APP_EO"
++  INFRA_EO='extraObjects=[{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role","metadata":{"name":"eo","namespace":"kube-system"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"RoleBinding","metadata":{"name":"eo","namespace":"other"},"roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"Role","name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRole","metadata":{"name":"eo"}},{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"ClusterRoleBinding","metadata":{"name":"eo"},"roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"ClusterRole","name":"eo"}},{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy","metadata":{"name":"eo"}},{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding","metadata":{"name":"eo"}},{"apiVersion":"cert-manager.io/v1","kind":"ClusterIssuer","metadata":{"name":"eo"}},{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo","namespace":"other"}}]'
++  expect_render "infra mode: platform kinds render" "$eo_kinds" "ClusterIssuer,ClusterRole,ClusterRoleBinding,ConfigMap,Namespace,Role,RoleBinding,ValidatingAdmissionPolicy,ValidatingAdmissionPolicyBinding" "${INFRA[@]}" --set-json "$INFRA_EO"
++  expect_render "app mode: explicit mode=app" "$eo_kinds" "ConfigMap" --set platform.extraObjects.mode=app --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo"}}]'
++  expect_render "mode flag never rendered" '[.. | select(tag == "!!str" and . == "infrastructure")] | length' "0" "${INFRA[@]}" --set-json "$INFRA_EO"
+ 
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+diff -ruN a/charts/universal-app/values.schema.json b/charts/universal-app/values.schema.json
+--- a/charts/universal-app/values.schema.json
++++ b/charts/universal-app/values.schema.json
+@@ -14,7 +14,14 @@
+       "additionalProperties": false,
+       "description": "Values the platform supplies per environment (not per application).",
+       "properties": {
+-        "checksumSalt": {"type": "string", "minLength": 16, "description": "Secret salt mixed into the checksum/secret pod annotation, so the annotation is not an unsalted hash of the Secret values. Never rendered. Supply it from an encrypted per-environment file; setting or changing it rolls every pod that uses the chart Secret once."}
++        "checksumSalt": {"type": "string", "minLength": 16, "description": "Secret salt mixed into the checksum/secret pod annotation, so the annotation is not an unsalted hash of the Secret values. Never rendered. Supply it from an encrypted per-environment file; setting or changing it rolls every pod that uses the chart Secret once."},
++        "extraObjects": {
++          "type": "object",
++          "additionalProperties": false,
++          "properties": {
++            "mode": {"enum": ["app", "infrastructure"], "description": "app (default): extraObjects accepts only namespaced application kinds in the release namespace. infrastructure: also the kinds of the platform's object-carrier releases (Namespace, RBAC, ValidatingAdmissionPolicy and binding, ClusterIssuer). Set only by the platform layer, never by application values."}
++          }
++        }
+       }
+     },
+     "nameOverride": {"type": "string"},
+diff -ruN a/charts/universal-app/values.yaml b/charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml
++++ b/charts/universal-app/values.yaml
+@@ -36,6 +36,11 @@
+ #  # Never rendered into any object. Keep it in an encrypted per-environment file (SOPS); setting or changing it rolls
+ #  # every pod that uses the chart Secret once.
+ #  checksumSalt: ""
++#  extraObjects:
++#    # -- app (default) | infrastructure. Set ONLY by the platform layer (the helmfile of a platform repo, for its
++#    # object-carrier releases), never in application values: infrastructure lets extraObjects render Namespaces,
++#    # cluster RBAC and admission policies. See `extraObjects` below.
++#    mode: app
+ 
+ # -- Overrides `app.kubernetes.io/name` (default: release name). Changing it on a live release changes the selector: delete and recreate the workloads.
+ nameOverride: ""
+@@ -543,8 +548,14 @@
+ # =============================================================================
+ # Extensibility
+ # =============================================================================
+-# -- Any extra Kubernetes objects (maps or YAML strings), rendered through `tpl`. Pods and pod controllers (Pod,
+-# PodTemplate, ReplicationController, ReplicaSet, Deployment, StatefulSet, DaemonSet, Job, CronJob, also inside a
+-# List) fail the render: workloads come from deployment, workers, jobs and cronJobs.
++# -- Extra Kubernetes objects (maps or YAML strings), rendered through `tpl`. An allowlist of kinds (by kind and API
++# group), set by `platform.extraObjects.mode`:
++#   app (default): ConfigMap, Secret (not type kubernetes.io/service-account-token), Service, ServiceAccount,
++#     PersistentVolumeClaim, NetworkPolicy, ExternalSecret and SecretStore (external-secrets.io); metadata.namespace, if
++#     set, must be the release namespace.
++#   infrastructure (platform layer only): the app kinds plus Namespace, Role, RoleBinding, ClusterRole,
++#     ClusterRoleBinding, ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding, ClusterIssuer (cert-manager.io).
++# Any other kind fails, and Pods and pod controllers fail in both modes: workloads come from deployment, workers, jobs
++# and cronJobs.
+ # Custom resources need their CRDs in the cluster (e.g. ExternalSecret, Certificate, ServiceMonitor).
+ extraObjects: []

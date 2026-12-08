@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scheduler, namespace: orders}
+spec:
+  selector: {matchLabels: {app: ok}}
+  template:
+    metadata: {labels: {app: ok}}
+    spec:
+      schedulerName: my-scheduler
+      securityContext: {runAsNonRoot: true}
+      containers:
+        - name: app
+          image: ghcr.io/example/api:1.2.0
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}

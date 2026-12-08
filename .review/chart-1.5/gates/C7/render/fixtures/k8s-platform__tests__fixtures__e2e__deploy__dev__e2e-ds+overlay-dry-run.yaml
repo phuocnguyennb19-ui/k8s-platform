@@ -1,0 +1,76 @@
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: e2e-ds
+  namespace: e2e-ds
+  labels:
+    app.kubernetes.io/instance: e2e-ds
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-ds
+    app.kubernetes.io/version: 1.37.0
+    helm.sh/chart: universal-app-1.4.1
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: e2e-ds
+  namespace: e2e-ds
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: e2e-ds
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: e2e-ds
+    app.kubernetes.io/version: 1.37.0
+    helm.sh/chart: universal-app-1.4.1
+spec:
+  revisionHistoryLimit: 10
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: e2e-ds
+      app.kubernetes.io/name: e2e-ds
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: e2e-ds
+        app.kubernetes.io/name: e2e-ds
+    spec:
+      serviceAccountName: e2e-ds
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: app
+          image: "docker.io/busybox:1.37.0"
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - while true; do sleep 30; done
+          resources:
+            limits:
+              memory: 32Mi
+            requests:
+              cpu: 5m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true

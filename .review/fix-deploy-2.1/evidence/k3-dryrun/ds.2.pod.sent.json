@@ -1,0 +1,63 @@
+{
+ "apiVersion": "v1",
+ "kind": "Pod",
+ "metadata": {
+  "labels": {
+   "app.kubernetes.io/component": "main",
+   "app.kubernetes.io/instance": "ds",
+   "app.kubernetes.io/name": "ds"
+  },
+  "annotations": {
+   "checksum/config": "48bb0c131a9419c043a63417aa0104d4e0d5f88c7aac99978275af78c5aef2c3"
+  },
+  "name": "ds-tpl",
+  "namespace": "kp-test"
+ },
+ "spec": {
+  "automountServiceAccountToken": false,
+  "securityContext": {
+   "fsGroup": 10001,
+   "runAsGroup": 10001,
+   "runAsNonRoot": true,
+   "runAsUser": 10001,
+   "seccompProfile": {
+    "type": "RuntimeDefault"
+   }
+  },
+  "containers": [
+   {
+    "name": "app",
+    "image": "ghcr.io/stefanprodan/podinfo:6.9.2",
+    "imagePullPolicy": "IfNotPresent",
+    "ports": [
+     {
+      "containerPort": 9898,
+      "name": "http"
+     }
+    ],
+    "envFrom": [
+     {
+      "configMapRef": {
+       "name": "ds"
+      }
+     }
+    ],
+    "readinessProbe": {
+     "httpGet": {
+      "path": "/readyz",
+      "port": "http"
+     }
+    },
+    "securityContext": {
+     "allowPrivilegeEscalation": false,
+     "capabilities": {
+      "drop": [
+       "ALL"
+      ]
+     },
+     "readOnlyRootFilesystem": true
+    }
+   }
+  ]
+ }
+}

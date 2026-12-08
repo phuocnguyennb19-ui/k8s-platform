@@ -1,0 +1,20 @@
+{
+ "apiVersion": "rbac.authorization.k8s.io/v1",
+ "kind": "ClusterRole",
+ "metadata": {
+  "name": "kp-infra-cluster"
+ },
+ "rules": [
+  {
+   "apiGroups": [
+    "cert-manager.io"
+   ],
+   "resources": [
+    "issuers"
+   ],
+   "verbs": [
+    "create"
+   ]
+  }
+ ]
+}

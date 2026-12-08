@@ -1,0 +1,93 @@
+diff -ruN a/charts/universal-app/templates/NOTES.txt charts/universal-app/templates/NOTES.txt
+--- a/charts/universal-app/templates/NOTES.txt	1970-01-01 08:00:00
++++ b/charts/universal-app/templates/NOTES.txt	2026-11-27 14:37:11
+@@ -0,0 +1,5 @@
++{{- if and .Values.secret.enabled (not (dig "checksumSalt" "" (.Values.platform | default dict))) }}
++WARNING: platform.checksumSalt is not set. The checksum/secret pod annotation is an unsalted sha256 of the
++`secret` values, readable by anyone who can read pods in {{ include "universal-app.namespace" . }}. Set platform.checksumSalt
++from an encrypted per-environment file (setting it rolls the pods that use the chart Secret once).
++{{- end }}
+diff -ruN a/charts/universal-app/templates/_helpers.tpl charts/universal-app/templates/_helpers.tpl
+--- a/charts/universal-app/templates/_helpers.tpl	2026-11-27 14:35:25
++++ b/charts/universal-app/templates/_helpers.tpl	2026-11-27 14:37:11
+@@ -278,7 +278,10 @@
+ {{- end -}}
+ {{- $ann := merge (dict) ($w.podAnnotations | default dict) ($V.podAnnotations | default dict) -}}
+ {{- if $useCM }}{{ $_ := set $ann "checksum/config" (toYaml $V.configMap | sha256sum) }}{{ end -}}
+-{{- if $useSecret }}{{ $_ := set $ann "checksum/secret" (toYaml $V.secret | sha256sum) }}{{ end -}}
++{{- /* Unsalted, the annotation is a hash of the Secret values that anyone allowed to read pods can test guesses
++       against. platform.checksumSalt (never rendered) prefixes the hashed text; without it the 1.4.1 hash is kept so
++       upgrading the chart does not roll pods. */ -}}
++{{- if $useSecret }}{{ $_ := set $ann "checksum/secret" (printf "%s%s" (dig "checksumSalt" "" ($V.platform | default dict)) (toYaml $V.secret) | sha256sum) }}{{ end -}}
+ metadata:
+   labels:
+     {{- toYaml (merge (dict) $sel ($w.podLabels | default dict) ($V.podLabels | default dict) ($V.commonLabels | default dict)) | nindent 4 }}
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 14:35:38
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:37:37
+@@ -168,6 +168,9 @@
+ HR=(--api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw')
+ expect_fail "httproute named port"                    'httpRoute.rules\[0\].backendRefs\[0\].port "http" must be a port number' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"http"}]}]'
+ expect_fail "httproute port not in service"           'httpRoute.rules\[0\].backendRefs\[0\].port 8080 is not a port of Service demo' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":8080}]}]'
++# 1.5.0 C5: platform.checksumSalt is a string of at least 16 characters.
++expect_fail "schema: checksumSalt too short"          "checksumSalt"                                     --set platform.checksumSalt=short
++expect_fail "schema: unknown platform key"            "additional properties 'salt' not allowed"         --set platform.salt=x
+ 
+ # 3b. Values reach the rendered manifest (values -> schema -> template -> output).
+ expect_render() {
+@@ -301,6 +304,19 @@
+   expect_render "worker without own tag: shared"   "select(.metadata.name == \"demo-w\") | $ver" "3.10" --set 'workers.w.command={a}'
+   LONG_TAG="$(printf 'a%.0s' {1..70})-"
+   expect_render "worker version label truncated"   "select(.metadata.name == \"demo-w\") | $ver | length" "63" --set 'workers.w.command={a}' --set-string "workers.w.image.tag=$LONG_TAG"
++
++  # 1.5.0 C5: checksum/secret: no salt = the 1.4.1 hash (no rollout on upgrade); salt = another, deterministic hash.
++  # The salt below is a test placeholder, never a real value.
++  SALT=CHANGEME-placeholder-salt-0001
++  SEC=(--set secret.enabled=true --set secret.stringData.PW=1234)
++  sum='select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/secret"]'
++  expect_render "checksum/secret without salt = 1.4.1" "$sum" "1fae666418180ef71cad259c892423b42b985f86021e9e353b0fca204c193b85" "${SEC[@]}"
++  expect_render "checksum/secret with salt"            "$sum" "6a5a28e40c60648694c2d1c01c6afd10ff8b18a1590f7cf3ed6a3bc7fefb6bde" "${SEC[@]}" --set "platform.checksumSalt=$SALT"
++  expect_render "checksum/config ignores the salt"     'select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/config"] == "'"$(helm template demo "$CHART_DIR" --set configMap.enabled=true | yq 'select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/config"]')"'"' "true" \
++    --set configMap.enabled=true --set "platform.checksumSalt=$SALT"
++  salted="$(helm template demo "$CHART_DIR" "${SEC[@]}" --set configMap.enabled=true --set 'workers.w.command={a}' --set 'jobs.j.command={a}' --set 'cronJobs.c.schedule=0 1 * * *' --set "platform.checksumSalt=$SALT" 2>&1)"
++  if grep -q "$SALT" <<<"$salted"; then fail "checksumSalt never rendered"; else pass "checksumSalt never rendered"; fi
++  if [[ "$(grep -c 'checksum/secret: 6a5a28e4' <<<"$salted")" == 4 ]]; then pass "salted checksum on every workload"; else fail "salted checksum on every workload"; fi
+ 
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+diff -ruN a/charts/universal-app/values.schema.json charts/universal-app/values.schema.json
+--- a/charts/universal-app/values.schema.json	2026-11-27 14:32:27
++++ b/charts/universal-app/values.schema.json	2026-11-27 14:37:11
+@@ -9,6 +9,14 @@
+       "additionalProperties": false,
+       "properties": {"imageRegistry": {"type": "string"}, "imagePullSecrets": {"$ref": "#/definitions/pullSecrets"}}
+     },
++    "platform": {
++      "type": "object",
++      "additionalProperties": false,
++      "description": "Values the platform supplies per environment (not per application).",
++      "properties": {
++        "checksumSalt": {"type": "string", "minLength": 16, "description": "Secret salt mixed into the checksum/secret pod annotation, so the annotation is not an unsalted hash of the Secret values. Never rendered. Supply it from an encrypted per-environment file; setting or changing it rolls every pod that uses the chart Secret once."}
++      }
++    },
+     "nameOverride": {"type": "string"},
+     "fullnameOverride": {"type": "string", "maxLength": 63},
+     "namespaceOverride": {"type": "string"},
+diff -ruN a/charts/universal-app/values.yaml charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml	2026-11-27 14:28:40
++++ b/charts/universal-app/values.yaml	2026-11-27 14:37:11
+@@ -29,6 +29,14 @@
+   # -- Pull secrets added to every pod, e.g. `[{name: regcred}]`.
+   imagePullSecrets: []
+ 
++# Values the platform supplies per environment, not per application.
++platform: {}
++#  # -- Salt mixed into the `checksum/secret` pod annotation (at least 16 characters, no default). Without it the
++#  # annotation is an unsalted sha256 of the `secret` block, which anyone allowed to read pods can test guesses against.
++#  # Never rendered into any object. Keep it in an encrypted per-environment file (SOPS); setting or changing it rolls
++#  # every pod that uses the chart Secret once.
++#  checksumSalt: ""
++
+ # -- Overrides `app.kubernetes.io/name` (default: release name). Changing it on a live release changes the selector: delete and recreate the workloads.
+ nameOverride: ""
+ # -- Base name of every resource (default: release name).

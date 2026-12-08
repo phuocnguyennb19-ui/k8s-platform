@@ -1,0 +1,246 @@
+diff -ruN a/charts/universal-app/examples/09-init-sidecars.yaml charts/universal-app/examples/09-init-sidecars.yaml
+--- a/charts/universal-app/examples/09-init-sidecars.yaml	2026-11-17 09:34:49
++++ b/charts/universal-app/examples/09-init-sidecars.yaml	2026-11-27 14:25:05
+@@ -12,14 +12,14 @@
+     resources:
+       requests: {cpu: 10m, memory: 32Mi}
+       limits: {memory: 64Mi}
+-# Pod fields the chart does not model (migrated from app-common extraPodSpec).
++# Pod fields the chart does not model, from the extraPodSpec allowlist (1.5.0): dnsConfig, dnsPolicy,
++# enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN.
+ extraPodSpec:
+   hostAliases:
+     - ip: "10.0.0.10"
+       hostnames: ["legacy-db.internal"]
+ deployment:
+   extraPodSpec:
+-    shareProcessNamespace: true
+     dnsConfig:
+       options:
+         - {name: ndots, value: "2"}
+diff -ruN a/charts/universal-app/templates/_helpers.tpl charts/universal-app/templates/_helpers.tpl
+--- a/charts/universal-app/templates/_helpers.tpl	2026-11-27 08:16:53
++++ b/charts/universal-app/templates/_helpers.tpl	2026-11-27 14:24:20
+@@ -94,6 +94,36 @@
+ {{- end -}}
+ {{- end -}}
+ 
++{{/* dict: spec (merged extraPodSpec), where (workload). extraPodSpec is an allowlist: a pod field that changes node
++     placement, host access, identity or the runtime (nodeName, hostNetwork, serviceAccount, runtimeClassName...) never
++     reaches a pod through it, including fields Kubernetes adds later. A field the chart renders points to its own value. */}}
++{{- define "universal-app.checkExtraPodSpec" -}}
++{{- $allowed := list "dnsConfig" "dnsPolicy" "enableServiceLinks" "hostAliases" "readinessGates" "setHostnameAsFQDN" -}}
++{{- $managed := dict
++  "serviceAccountName" "serviceAccount.name or <workload>.serviceAccountName"
++  "serviceAccount" "serviceAccount.name or <workload>.serviceAccountName"
++  "automountServiceAccountToken" "serviceAccount.automountServiceAccountToken or <workload>.automountServiceAccountToken"
++  "imagePullSecrets" "imagePullSecrets or global.imagePullSecrets"
++  "securityContext" "podSecurityContext or <workload>.podSecurityContext"
++  "priorityClassName" "priorityClassName or <workload>.priorityClassName"
++  "terminationGracePeriodSeconds" "<workload>.terminationGracePeriodSeconds"
++  "restartPolicy" "jobs.<key>.restartPolicy or cronJobs.<key>.restartPolicy"
++  "nodeSelector" "nodeSelector or <workload>.nodeSelector"
++  "tolerations" "tolerations or <workload>.tolerations"
++  "affinity" "affinity, podAntiAffinityPreset or their <workload> keys"
++  "topologySpreadConstraints" "topologySpreadConstraints or <workload>.topologySpreadConstraints"
++  "initContainers" "extraInitContainers or <workload>.initContainers"
++  "containers" "extraContainers or <workload>.sidecars"
++  "volumes" "volumes, extraVolumes or <workload>.volumes" -}}
++{{- range $key := keys .spec | sortAlpha -}}
++{{- if hasKey $managed $key -}}
++{{- fail (printf "universal-app: extraPodSpec.%s is managed by the chart; set it through its own value instead (%s)" $key (get $managed $key)) -}}
++{{- else if not (has $key $allowed) -}}
++{{- fail (printf "universal-app: extraPodSpec.%s is not allowed in %s; extraPodSpec accepts only %s (fields that change node placement, host access, identity or the container runtime are not exposed)" $key $.where (join ", " $allowed)) -}}
++{{- end -}}
++{{- end -}}
++{{- end -}}
++
+ {{/* dict: image (merged image values), global */}}
+ {{- define "universal-app.image" -}}
+ {{- $img := .image -}}
+@@ -229,13 +259,11 @@
+ {{- fail (printf "universal-app: podAntiAffinityPreset.type must be \"\", soft or hard (got %q)" $presetType) -}}
+ {{- end -}}
+ {{- end -}}
+-{{- /* Escape hatch for pod spec fields the chart does not model; a chart-managed field is refused so it never
+-       silently replaces what the chart renders (containers, volumes, security...). */ -}}
+ {{- $extraPod := merge (dict) ($w.extraPodSpec | default dict) ($V.extraPodSpec | default dict) -}}
+-{{- range $key := list "serviceAccountName" "automountServiceAccountToken" "imagePullSecrets" "securityContext" "priorityClassName" "terminationGracePeriodSeconds" "restartPolicy" "nodeSelector" "tolerations" "affinity" "topologySpreadConstraints" "initContainers" "containers" "volumes" -}}
+-{{- if hasKey $extraPod $key -}}
+-{{- fail (printf "universal-app: extraPodSpec.%s is managed by the chart; set it through its own value instead" $key) -}}
+-{{- end -}}
++{{- include "universal-app.checkExtraPodSpec" (dict "spec" $extraPod "where" (.component | default "the pod")) -}}
++{{- /* hostPath gives the pod the node's filesystem; no workload of this chart may mount one (Kyverno also denies it). */ -}}
++{{- range $volumes -}}
++{{- if hasKey . "hostPath" }}{{ fail (printf "universal-app: volume %q of %s is a hostPath volume, which the chart does not allow (node filesystem access); use persistence, a volumeClaimTemplate, emptyDir, configMap, secret or a projected volume" (.name | default "") ($.component | default "the pod")) }}{{ end -}}
+ {{- end -}}
+ {{- $ann := merge (dict) ($w.podAnnotations | default dict) ($V.podAnnotations | default dict) -}}
+ {{- if $useCM }}{{ $_ := set $ann "checksum/config" (toYaml $V.configMap | sha256sum) }}{{ end -}}
+diff -ruN a/charts/universal-app/templates/extra-objects.yaml charts/universal-app/templates/extra-objects.yaml
+--- a/charts/universal-app/templates/extra-objects.yaml	2026-11-16 14:40:48
++++ b/charts/universal-app/templates/extra-objects.yaml	2026-11-27 14:24:29
+@@ -1,4 +1,18 @@
+-{{- range .Values.extraObjects }}
++{{- /* Pods come only from deployment, workers, jobs and cronJobs, whose pod spec the chart checks (extraPodSpec
++       allowlist, no hostPath); extraObjects would bypass those checks, so it may not render a Pod or a pod controller. */}}
++{{- $podKinds := list "Pod" "PodTemplate" "ReplicationController" "ReplicaSet" "Deployment" "StatefulSet" "DaemonSet" "Job" "CronJob" }}
++{{- range $i, $item := .Values.extraObjects }}
++{{- $rendered := tpl (ternary $item (toYaml $item) (kindIs "string" $item)) $ }}
++{{- range $doc := regexSplit "(?m)^---[ \t]*$" $rendered -1 }}
++{{- $obj := fromYaml $doc }}
++{{- $kinds := list (toString ($obj.kind | default "")) }}
++{{- if eq (index $kinds 0) "List" }}{{ range ($obj.items | default list) }}{{ $kinds = append $kinds (toString (dig "kind" "" .)) }}{{ end }}{{ end }}
++{{- range $kinds }}
++{{- if has . $podKinds }}
++{{- fail (printf "universal-app: extraObjects[%d] renders a %s; workloads come from deployment, workers, jobs and cronJobs (the chart checks their pod spec), not from extraObjects" $i .) }}
++{{- end }}
++{{- end }}
++{{- end }}
+ ---
+-{{ tpl (ternary . (toYaml .) (kindIs "string" .)) $ }}
++{{ $rendered }}
+ {{- end }}
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 08:23:40
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:26:54
+@@ -116,6 +116,38 @@
+ expect_fail "clusterRoles same binding name" "already used"                   --set rbac.create=true --set 'rbac.clusterRoles={system:view,system-view}'
+ expect_fail "StatefulSet field on a Deployment" "deployment.serviceName needs deployment.kind: StatefulSet" --set deployment.serviceName=x
+ expect_fail "progressDeadline on a StatefulSet" "progressDeadlineSeconds needs deployment.kind: Deployment" --set deployment.kind=StatefulSet --set deployment.progressDeadlineSeconds=60
++# 1.5.0 C1: extraPodSpec is an allowlist on every workload path; hostPath and pod-bearing extraObjects fail.
++NOT_ALLOWED="is not allowed in"
++expect_fail "extraPodSpec nodeName (shared)"          "extraPodSpec.nodeName $NOT_ALLOWED main"          --set-json 'extraPodSpec={"nodeName":"n1"}'
++expect_fail "extraPodSpec schedulerName (deployment)" "extraPodSpec.schedulerName $NOT_ALLOWED main"     --set-json 'deployment.extraPodSpec={"schedulerName":"s"}'
++expect_fail "extraPodSpec hostNetwork (worker)"       "extraPodSpec.hostNetwork $NOT_ALLOWED worker-w"   --set-json 'workers={"w":{"command":["a"],"extraPodSpec":{"hostNetwork":true}}}'
++expect_fail "extraPodSpec hostPID (job)"              "extraPodSpec.hostPID $NOT_ALLOWED job-j"          --set-json 'jobs={"j":{"command":["a"],"extraPodSpec":{"hostPID":true}}}'
++expect_fail "extraPodSpec hostIPC (cronjob)"          "extraPodSpec.hostIPC $NOT_ALLOWED cronjob-c"      --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"],"extraPodSpec":{"hostIPC":true}}}'
++expect_fail "extraPodSpec hostUsers"                  "extraPodSpec.hostUsers $NOT_ALLOWED"              --set-json 'extraPodSpec={"hostUsers":false}'
++expect_fail "extraPodSpec serviceAccount alias"       "extraPodSpec.serviceAccount is managed by the chart; set it through its own value instead (serviceAccount.name or <workload>.serviceAccountName)" --set-json 'extraPodSpec={"serviceAccount":"other"}'
++expect_fail "extraPodSpec serviceAccountName names its key" "(serviceAccount.name or <workload>.serviceAccountName)" --set-json 'deployment.extraPodSpec={"serviceAccountName":"other"}'
++expect_fail "extraPodSpec runtimeClassName"           "extraPodSpec.runtimeClassName $NOT_ALLOWED"       --set-json 'extraPodSpec={"runtimeClassName":"gvisor"}'
++expect_fail "extraPodSpec shareProcessNamespace"      "extraPodSpec.shareProcessNamespace $NOT_ALLOWED"  --set-json 'deployment.extraPodSpec={"shareProcessNamespace":true}'
++expect_fail "extraPodSpec ephemeralContainers"        "extraPodSpec.ephemeralContainers $NOT_ALLOWED"    --set-json 'extraPodSpec={"ephemeralContainers":[{"name":"x","image":"a:1"}]}'
++expect_fail "extraPodSpec preemptionPolicy"           "extraPodSpec.preemptionPolicy $NOT_ALLOWED"       --set-json 'extraPodSpec={"preemptionPolicy":"Never"}'
++expect_fail "extraPodSpec schedulingGates"            "extraPodSpec.schedulingGates $NOT_ALLOWED"        --set-json 'extraPodSpec={"schedulingGates":[{"name":"g"}]}'
++expect_fail "extraPodSpec resourceClaims"             "extraPodSpec.resourceClaims $NOT_ALLOWED"         --set-json 'extraPodSpec={"resourceClaims":[{"name":"g","resourceClaimName":"g"}]}'
++expect_fail "extraPodSpec os/overhead"                "extraPodSpec.os $NOT_ALLOWED"                     --set-json 'extraPodSpec={"os":{"name":"linux"},"overhead":{"cpu":"1"}}'
++expect_fail "extraPodSpec volumes names its key"      "(volumes, extraVolumes or <workload>.volumes)"   --set-json 'extraPodSpec={"volumes":[]}'
++expect_fail "extraPodSpec on a StatefulSet"           "extraPodSpec.hostNetwork $NOT_ALLOWED main"       --set deployment.kind=StatefulSet --set-json 'deployment.extraPodSpec={"hostNetwork":true}'
++expect_fail "extraPodSpec on a DaemonSet"             "extraPodSpec.nodeName $NOT_ALLOWED main"          --set deployment.kind=DaemonSet --set-json 'extraPodSpec={"nodeName":"n1"}'
++expect_fail "extraPodSpec guard without schema"       "extraPodSpec.hostNetwork $NOT_ALLOWED"            --skip-schema-validation --set-json 'extraPodSpec={"hostNetwork":true}'
++HOSTPATH='[{"name":"h","hostPath":{"path":"/"}}]'
++expect_fail "hostPath in volumes"                     'volume "h" of main is a hostPath volume'          --set-json "volumes=$HOSTPATH"
++expect_fail "hostPath in extraVolumes"                'volume "h" of main is a hostPath volume'          --set-json "extraVolumes=$HOSTPATH"
++expect_fail "hostPath in worker volumes"              'volume "h" of worker-w is a hostPath volume'      --set-json "workers={\"w\":{\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
++expect_fail "hostPath in job volumes"                 'volume "h" of job-j is a hostPath volume'         --set-json "jobs={\"j\":{\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
++expect_fail "hostPath in cronjob volumes"             'volume "h" of cronjob-c is a hostPath volume'     --set-json "cronJobs={\"c\":{\"schedule\":\"0 1 * * *\",\"command\":[\"a\"],\"volumes\":$HOSTPATH}}"
++expect_fail "hostPath in a DaemonSet"                 'volume "h" of main is a hostPath volume'          --set deployment.kind=DaemonSet --set-json "deployment.volumes=$HOSTPATH"
++expect_fail "extraObjects Pod (map)"                  "extraObjects\[0\] renders a Pod"                  --set-json 'extraObjects=[{"apiVersion":"v1","kind":"Pod","metadata":{"name":"x"}}]'
++expect_fail "extraObjects DaemonSet (string, 2nd doc)" "extraObjects\[1\] renders a DaemonSet"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"a"}},"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b}\n---\napiVersion: apps/v1\nkind: DaemonSet\nmetadata: {name: c}"]'
++expect_fail "extraObjects Deployment in a List"       "extraObjects\[0\] renders a Deployment"           --set-json 'extraObjects=[{"apiVersion":"v1","kind":"List","items":[{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"x"}}]}]'
++expect_fail "extraObjects Job via tpl"                "extraObjects\[0\] renders a Job"                  --set-json 'extraObjects=["apiVersion: batch/v1\nkind: {{ \"Job\" }}\nmetadata: {name: x}"]'
+ 
+ # 3b. Values reach the rendered manifest (values -> schema -> template -> output).
+ expect_render() {
+@@ -201,6 +233,15 @@
+   toggle_np "none without jobs"     1
+   toggle_np "none for post-install" 1 --set 'jobs.s.command={a}' --set jobs.s.hook=post-install
+   toggle_np "none for disabled job" 1 --set 'jobs.m.command={a}' --set jobs.m.hook=pre-install --set jobs.m.enabled=false
++
++  # 1.5.0 C1: allowlisted extraPodSpec fields reach every workload; non-pod extraObjects render unchanged.
++  ALLOWED_POD='{"dnsPolicy":"None","dnsConfig":{"nameservers":["10.0.0.2"]},"enableServiceLinks":false,"setHostnameAsFQDN":true,"readinessGates":[{"conditionType":"x/ready"}],"hostAliases":[{"ip":"10.0.0.9","hostnames":["h"]}]}'
++  pod_fields='[.dnsPolicy, .dnsConfig.nameservers[0], .enableServiceLinks, .setHostnameAsFQDN, .readinessGates[0].conditionType, .hostAliases[0].ip] | join(",")'
++  expect_render "extraPodSpec allowlist (deployment)" "select(.kind == \"Deployment\" and .metadata.name == \"demo\") | .spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set-json "extraPodSpec=$ALLOWED_POD"
++  expect_render "extraPodSpec allowlist (worker)" "select(.metadata.name == \"demo-w\") | .spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set 'workers.w.command={a}' --set-json "workers.w.extraPodSpec=$ALLOWED_POD"
++  expect_render "extraPodSpec allowlist (cronjob)" "select(.kind == \"CronJob\") | .spec.jobTemplate.spec.template.spec | $pod_fields" "None,10.0.0.2,false,true,x/ready,10.0.0.9" --set 'cronJobs.c.schedule=0 1 * * *' --set-json "cronJobs.c.extraPodSpec=$ALLOWED_POD"
++  expect_render "extraObjects non-pod kinds" '[select(.metadata.name == "eo-a" or .metadata.name == "eo-b") | .kind] | sort | join(",")' "ConfigMap,NetworkPolicy" \
++    --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"eo-a"}},"apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: eo-b}\nspec: {podSelector: {}}"]'
+ 
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+diff -ruN a/charts/universal-app/values.schema.json charts/universal-app/values.schema.json
+--- a/charts/universal-app/values.schema.json	2026-11-27 08:17:08
++++ b/charts/universal-app/values.schema.json	2026-11-27 14:25:05
+@@ -30,7 +30,7 @@
+     "extraContainers": {"type": "array", "items": {"type": "object"}},
+     "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+     "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+-    "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model (dnsConfig, hostAliases, runtimeClassName...). Chart-managed fields are rejected."},
++    "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN; any other field fails the render (checked by the template, also under --skip-schema-validation)."},
+     "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+     "affinity": {"type": "object"},
+     "tolerations": {"type": "array", "items": {"type": "object"}},
+@@ -271,7 +271,7 @@
+         "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+-        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model (dnsConfig, hostAliases, runtimeClassName...). Chart-managed fields are rejected."},
++        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN; any other field fails the render (checked by the template, also under --skip-schema-validation)."},
+         "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+         "securityContext": {"$ref": "#/definitions/containerSecurityContext"},
+         "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+@@ -348,7 +348,7 @@
+         "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+-        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model (dnsConfig, hostAliases, runtimeClassName...). Chart-managed fields are rejected."},
++        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN; any other field fails the render (checked by the template, also under --skip-schema-validation)."},
+         "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+         "securityContext": {"$ref": "#/definitions/containerSecurityContext"},
+         "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+@@ -401,7 +401,7 @@
+         "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+-        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model (dnsConfig, hostAliases, runtimeClassName...). Chart-managed fields are rejected."},
++        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN; any other field fails the render (checked by the template, also under --skip-schema-validation)."},
+         "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+         "securityContext": {"$ref": "#/definitions/containerSecurityContext"},
+         "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+@@ -461,7 +461,7 @@
+         "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+         "podLabels": {"type": "object", "additionalProperties": {"type": "string"}},
+-        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model (dnsConfig, hostAliases, runtimeClassName...). Chart-managed fields are rejected."},
++        "extraPodSpec": {"type": "object", "description": "Pod spec fields the chart does not model. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks, hostAliases, readinessGates, setHostnameAsFQDN; any other field fails the render (checked by the template, also under --skip-schema-validation)."},
+         "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+         "securityContext": {"$ref": "#/definitions/containerSecurityContext"},
+         "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+diff -ruN a/charts/universal-app/values.yaml charts/universal-app/values.yaml
+--- a/charts/universal-app/values.yaml	2026-11-26 14:54:02
++++ b/charts/universal-app/values.yaml	2026-11-27 14:25:05
+@@ -83,7 +83,7 @@
+ envFrom: []
+ # -- Extra `envFrom` sources, appended after `envFrom`.
+ extraEnvFrom: []
+-# -- Pod volumes (raw).
++# -- Pod volumes (raw). `hostPath` volumes fail the render, here and in every other volume list.
+ volumes: []
+ # -- Main container volumeMounts (raw).
+ volumeMounts: []
+@@ -121,9 +121,12 @@
+ topologySpreadConstraints: []
+ # -- PriorityClass for every pod.
+ priorityClassName: ""
+-# -- Pod spec fields the chart does not model, added to every pod, e.g. `{dnsConfig: {...}, hostAliases: [...],
+-# runtimeClassName: gvisor}`. A workload's own `extraPodSpec` is merged over this one. Fields the chart renders
+-# (containers, volumes, securityContext, affinity...) are refused: use their own values.
++# -- Pod spec fields the chart does not model, added to every pod. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks,
++# hostAliases, readinessGates, setHostnameAsFQDN, e.g. `{dnsConfig: {...}, hostAliases: [...]}`. A workload's own
++# `extraPodSpec` is merged over this one. Any other field fails the render: a field the chart renders (containers,
++# volumes, securityContext, affinity...) names its own value; fields that change node placement, host access, identity
++# or the runtime (nodeName, schedulerName, hostNetwork/PID/IPC, hostUsers, serviceAccount, runtimeClassName,
++# shareProcessNamespace, ephemeralContainers...) are not exposed.
+ extraPodSpec: {}
+ 
+ # =============================================================================
+@@ -526,6 +529,8 @@
+ # =============================================================================
+ # Extensibility
+ # =============================================================================
+-# -- Any extra Kubernetes objects (maps or YAML strings), rendered through `tpl`.
++# -- Any extra Kubernetes objects (maps or YAML strings), rendered through `tpl`. Pods and pod controllers (Pod,
++# PodTemplate, ReplicationController, ReplicaSet, Deployment, StatefulSet, DaemonSet, Job, CronJob, also inside a
++# List) fail the render: workloads come from deployment, workers, jobs and cronJobs.
+ # Custom resources need their CRDs in the cluster (e.g. ExternalSecret, Certificate, ServiceMonitor).
+ extraObjects: []

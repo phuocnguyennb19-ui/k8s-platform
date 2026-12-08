@@ -1,0 +1,459 @@
+--- a/k8s-cluster-infra/helmfile.yaml.gotmpl
++++ b/k8s-cluster-infra/helmfile.yaml.gotmpl
+@@ -3,7 +3,7 @@
+ #   cd k8s-cluster-infra && helmfile -e <env> <command>
+ # Một env = một cluster: environments/<env>.yaml (cấu hình Helmfile) + clusters/<env>/infra/<component>/ + namespaces/<env>.yaml.
+ # Phần 1 (trước ---): environments = mọi environments/<env>.yaml; nội dung thành `.Values.environment` (schema: schemas/environment.yaml).
+-# Phần 2: release namespaces-infra (releaseHome helmfile-infra), platform-rbac (tier bootstrap, kube-system) + một release cho mỗi clusters/<env>/infra/<component>/release.yaml.
++# Phần 2: release namespaces-infra (releaseHome helmfile-infra), platform-rbac (tier bootstrap) + platform-vap (tier bootstrap-policy), cả hai ở kube-system, + một release cho mỗi clusters/<env>/infra/<component>/release.yaml.
+ # Logic infra giữ nguyên từ k8s-platform/helmfile.yaml.gotmpl (platform 4.0.0); chỉ phần app discovery bị bỏ và release
+ # `namespaces` đổi thành `namespaces-infra` chỉ chứa namespace hạ tầng (migrate 2026-11-20, bước 1).
+ # APP_CHART=<đường dẫn chart local>: chỉ dùng khi test (chart universal-app chưa phát hành); CI từ chối biến này.
+@@ -155,8 +155,8 @@
+           {{- toYaml $objects | nindent 10 }}
+ 
+ {{- /* ===================== platform-rbac — TIER BOOTSTRAP (rbac/<env>.yaml) =====================
+-     releaseHome của mọi repo + RBAC + VAP. Chỉ danh tính bootstrap (admin cluster) apply, bằng tay:
+-     helmfile-deploy.sh <env> bootstrap. Pipeline thường bỏ qua (selector tier!=bootstrap). Lưu ở bootstrapHome (kube-system),
++     releaseHome của mọi repo + RBAC (VAP ở release platform-vap bên dưới). Chỉ danh tính bootstrap (admin cluster) apply, bằng tay:
++     helmfile-deploy.sh <env> bootstrap. Pipeline thường bỏ qua (selector tier!=bootstrap,tier!=bootstrap-policy). Lưu ở bootstrapHome (kube-system),
+      nơi không danh tính CI nào đọc được Secret. */}}
+ {{- if $rbac }}
+   - name: platform-rbac
+@@ -169,6 +169,19 @@
+     labels: { group: bootstrap, tier: bootstrap, app: platform-rbac, repo: k8s-cluster-infra }
+     values:
+       - rbac/platform-rbac.yaml.gotmpl
++{{- /* platform-vap — TIER BOOTSTRAP-POLICY: 4 VAP Deny (kp-boundary-*, kp-pod-security), tách khỏi platform-rbac để
++     `--selector tier=bootstrap` không kéo theo VAP. Cũng chỉ danh tính bootstrap apply, bằng tay, sau platform-rbac:
++     helmfile-deploy.sh <env> bootstrap-policy. Pipeline bỏ qua (selector tier!=bootstrap,tier!=bootstrap-policy). */}}
++  - name: platform-vap
++    namespace: {{ $rbac.bootstrapHome | default "kube-system" }}
++    chart: {{ $acChart }}
++    {{- if $acVersion }}
++    version: {{ $acVersion | quote }}
++    {{- end }}
++    kubeVersion: {{ $E.kubeVersion | quote }}
++    labels: { group: bootstrap, tier: bootstrap-policy, app: platform-vap, repo: k8s-cluster-infra }
++    values:
++      - rbac/platform-vap.yaml.gotmpl
+ {{- end }}
+ 
+ {{- /* ===================== clusters/<env>/infra/<release> ===================== */}}
+--- a/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl
++++ b/k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl
+@@ -1,8 +1,7 @@
+ {{- /*
+-platform-rbac — values của universal-app (chỉ extraObjects) cho release platform-rbac (tier bootstrap, lưu ở bootstrapHome).
+-CHỈ danh tính bootstrap (admin cluster, chạy tay) apply release này. Đọc rbac/<env>.yaml + namespaces/<env>.yaml (đường dẫn
+-readFile tương đối với thư mục rbac/). Chỉ dùng API Kubernetes chuẩn: RBAC v1 + admissionregistration.k8s.io/v1
+-ValidatingAdmissionPolicy (GA từ Kubernetes 1.30).
++platform-rbac — values của universal-app (chỉ extraObjects) cho release platform-rbac (tier bootstrap, lưu ở bootstrapHome): RBAC + releaseHome.
++CHỈ danh tính bootstrap (admin cluster, chạy tay) apply release này. Đọc rbac/<env>.yaml (đường dẫn readFile
++tương đối với thư mục rbac/). Chỉ dùng API Kubernetes chuẩn: RBAC v1, core v1, networking v1.
+ 
+ Mô hình (docs/MIGRATION.md §8 của k8s-platform):
+   releaseHome   mỗi repo một namespace chỉ chứa Secret lưu release namespaces-* của repo đó. Do bootstrap tạo (không vòng phụ
+@@ -12,8 +11,8 @@
+   infra         cluster: kp-read, kp-infra-cluster (CRD/ClusterRole/ClusterRoleBinding/webhook/IngressClass: tạo + sửa/escalate/
+                 bind CHỈ trên tên trong clusterObjects); kube-system: Role kp-infra-kube-system (đúng kubeSystemObjects);
+                 namespace hạ tầng: RoleBinding kp-infra-writer do namespaces-infra tạo. KHÔNG còn cluster-admin.
+-  VAP           kp-boundary-<repo>: mọi lệnh ghi của group apply chỉ hợp lệ trong phạm vi sở hữu (Deny).
+-                kp-pod-security: chặn privileged/hostPath/hostNetwork/hostPID/hostIPC/hostPort ở namespace consumer (Deny).
++  VAP           KHÔNG ở release này: kp-boundary-<repo> và kp-pod-security nằm ở release platform-vap
++                (rbac/platform-vap.yaml.gotmpl, tier bootstrap-policy), áp và duyệt riêng (2026-11-25).
+ */}}
+ {{- /* Quyền ghi RBAC có tên (ClusterRole/ClusterRoleBinding của chart). Option A: ở applyGroup; Option B: chỉ ở rbacGroup. */}}
+ {{- define "kp.infraClusterRbacRules" }}
+@@ -39,7 +38,6 @@
+ {{- end }}
+ {{- $env := .Values.environment.env }}
+ {{- $r := readFile (printf "%s.yaml" $env) | fromYaml }}
+-{{- $infraNs := (readFile (printf "../namespaces/%s.yaml" $env) | fromYaml).infraNamespaces | default dict }}
+ {{- $ci := $r.clusterInfra }}
+ {{- /* Option B (E-RBAC-1): rbacGroup đặt → escalate/bind + ghi RBAC cấp cluster/kube-system chỉ ở group đó */}}
+ {{- $split := not (empty (index $ci "rbacGroup" | default "")) }}
+@@ -55,7 +53,6 @@
+ {{- $homes := dict "k8s-cluster-infra" (dict "home" $ci.releaseHome "release" $ci.namespacesRelease "apply" $ci.applyGroup "plan" $ci.planGroup) }}
+ {{- range $repo, $c := $r.consumers }}{{ $_ := set $homes $repo (dict "home" $c.releaseHome "release" $c.namespacesRelease "apply" $c.applyGroup "plan" $c.planGroup) }}{{ end }}
+ {{- $consumerRepos := keys $r.consumers | sortAlpha }}
+-{{- $labelHas := "has(%s.metadata.labels) && %s.metadata.labels.exists(k, k == 'app.kubernetes.io/part-of' && %s.metadata.labels[k] == '%s')" }}
+ deployment: {enabled: false}
+ serviceAccount: {create: false}
+ extraObjects:
+@@ -244,101 +241,3 @@
+     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ index $b 1 }}}
+     subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ index $b 2 | quote }}}]
+   {{- end }}
+-  # ======================= ValidatingAdmissionPolicy: ranh giới ghi theo repo =======================
+-  {{- range $repo := keys $homes | sortAlpha }}
+-  {{- $h := index $homes $repo }}
+-  {{- $isInfra := eq $repo "k8s-cluster-infra" }}
+-  - apiVersion: admissionregistration.k8s.io/v1
+-    kind: ValidatingAdmissionPolicy
+-    metadata: {name: kp-boundary-{{ $repo }}, labels: {{ toJson $labels }}}
+-    spec:
+-      failurePolicy: Fail
+-      matchConstraints:
+-        resourceRules:
+-          - {apiGroups: ["*"], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: ["*"], scope: "*"}
+-        excludeResourceRules:
+-          - {apiGroups: [authorization.k8s.io, authentication.k8s.io], apiVersions: ["*"], operations: [CREATE], resources: ["*"]}
+-      matchConditions:
+-        - name: is-{{ $repo }}-deployer
+-          expression: {{ if and $isInfra $split }}{{ printf "'%s' in request.userInfo.groups || '%s' in request.userInfo.groups" $h.apply $ci.rbacGroup | quote }}{{ else }}{{ printf "'%s' in request.userInfo.groups" $h.apply | quote }}{{ end }}
+-      variables:
+-        # request.namespace không tồn tại với request cấp cluster (CEL: no such key) → luôn đọc qua biến này.
+-        - name: ns
+-          expression: "has(request.namespace) ? request.namespace : ''"
+-        - name: owned
+-          expression: {{ printf "namespaceObject != null && %s" (printf $labelHas "namespaceObject" "namespaceObject" "namespaceObject" $repo) | quote }}
+-        - name: releaseState
+-          expression: {{ printf "variables.ns == '%s' && request.kind.kind == 'Secret' && request.name.startsWith('sh.helm.release.v1.%s.')" $h.home $h.release | quote }}
+-        - name: ownNamespaceObject
+-          expression: {{ printf "(object == null || (%s)) && (oldObject == null || (%s))" (printf $labelHas "object" "object" "object" $repo) (printf $labelHas "oldObject" "oldObject" "oldObject" $repo) | quote }}
+-        {{- if $isInfra }}
+-        - name: ref
+-          expression: "request.kind.kind + '/' + request.name"
+-        - name: allowedCluster
+-          expression: {{ printf "variables.ref in %s" (toJson $ci.clusterObjects) | quote }}
+-        - name: allowedKubeSystem
+-          expression: {{ printf "variables.ns == 'kube-system' && variables.ref in %s" (toJson $ci.kubeSystemObjects) | quote }}
+-        {{- end }}
+-      validations:
+-        {{- if $isInfra }}
+-        - expression: "(request.kind.group == '' && request.kind.kind == 'Namespace') ? variables.ownNamespaceObject : (variables.ns == '' ? variables.allowedCluster : (variables.owned || variables.releaseState || variables.allowedKubeSystem))"
+-          messageExpression: "'k8s-cluster-infra may only write infra namespaces, its releaseHome, and the reviewed cluster/kube-system objects in rbac/<env>.yaml (request: ' + variables.ref + ' ns=' + variables.ns + ')'"
+-        # Không role nào danh tính infra ghi được chứa wildcard hoặc verb leo quyền (chặn biến ClusterRole của chart thành admin).
+-        - expression: "!(request.kind.kind in ['ClusterRole', 'Role']) || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, !(has(r.verbs) && (r.verbs.exists(v, v in ['*', 'escalate', 'bind', 'impersonate']))) && !(has(r.resources) && r.resources.exists(x, x == '*')) && !(has(r.apiGroups) && r.apiGroups.exists(g, g == '*')))"
+-          message: "k8s-cluster-infra may not write roles with '*' or escalate/bind/impersonate"
+-        # E-RBAC-1 hardening (2026-11-20, attack tests A4/A5/A6 in docs/MIGRATION.md §9.1): without these, an allowlisted name
+-        # was enough to mint cluster-admin (CSR approval for kubernetes.io/kube-apiserver-client) or to bind the deploy identity
+-        # itself to a controller role (cluster-wide Secret write). Primitives no infra chart needs are denied by content.
+-        - expression: "!(request.kind.kind in ['ClusterRole', 'Role']) || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, !has(r.resources) || (!r.resources.exists(x, x in ['nodes/proxy', 'pods/exec', 'pods/attach', 'pods/portforward', 'pods/ephemeralcontainers', 'certificatesigningrequests/approval']) && !(r.resources.exists(x, x == 'signers') && (!has(r.resourceNames) || r.resourceNames.exists(n, n.startsWith('kubernetes.io/')))) && !(r.resources.exists(x, x == 'serviceaccounts/token') && !(request.kind.kind == 'ClusterRole' && request.name in [{{ range $i, $n := (index $ci "tokenRequestRoles" | default list) }}{{ if $i }}, {{ end }}'{{ $n }}'{{ end }}]))))"
+-          message: "k8s-cluster-infra may not grant exec/attach/portforward, nodes/proxy, CSR approval, kubernetes.io/* signers, or serviceaccounts/token (outside clusterInfra.tokenRequestRoles)"
+-        # Bindings written by infra only target infra ServiceAccounts; Group subjects only for the namespaces-infra deployer bindings.
+-        - expression: {{ printf "!(request.kind.kind in ['ClusterRoleBinding', 'RoleBinding']) || request.operation == 'DELETE' || !has(object.subjects) || object.subjects.all(s, (s.kind == 'ServiceAccount' && (has(s.namespace) ? s.namespace : variables.ns) in %s) || (request.kind.kind == 'RoleBinding' && s.kind == 'Group' && object.roleRef.kind == 'ClusterRole' && ((s.name == '%s' && object.roleRef.name == 'kp-infra-writer') || (s.name == '%s' && object.roleRef.name == 'kp-app-reader'))))" (toJson (keys $infraNs | sortAlpha)) $ci.applyGroup $ci.planGroup | quote }}
+-          message: "k8s-cluster-infra bindings may only name ServiceAccounts of infra namespaces (Group subjects: namespaces-infra deployer RoleBindings only)"
+-        # kube-system: only leader-election Roles (leases).
+-        - expression: "!(request.kind.kind == 'Role' && variables.ns == 'kube-system') || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, has(r.apiGroups) && r.apiGroups.all(g, g == 'coordination.k8s.io') && has(r.resources) && r.resources.all(x, x == 'leases'))"
+-          message: "k8s-cluster-infra Roles in kube-system may only grant coordination.k8s.io leases"
+-        {{- else }}
+-        - expression: "(request.kind.group == '' && request.kind.kind == 'Namespace') ? variables.ownNamespaceObject : (variables.ns != '' && (variables.owned || variables.releaseState))"
+-          messageExpression: {{ printf "'%s may only write in namespaces labelled app.kubernetes.io/part-of=%s, plus its release state in %s (request: ' + request.kind.kind + ' ' + variables.ns + '/' + request.name + ')'" $repo $repo $h.home | quote }}
+-        {{- end }}
+-  - apiVersion: admissionregistration.k8s.io/v1
+-    kind: ValidatingAdmissionPolicyBinding
+-    metadata: {name: kp-boundary-{{ $repo }}, labels: {{ toJson $labels }}}
+-    spec:
+-      policyName: kp-boundary-{{ $repo }}
+-      validationActions: [Deny]
+-  {{- end }}
+-  # ======================= ValidatingAdmissionPolicy: pod security ở namespace consumer =======================
+-  # Áp cho MỌI pod trong namespace của repo consumer, bất kể ai tạo (controller tạo pod từ Deployment), kể cả khi PSA của env chỉ
+-  # ở mức audit/warn (podSecurity.enforce: ""). Hạ tầng (monitoring cần hostNetwork/hostPID) không thuộc phạm vi này.
+-  - apiVersion: admissionregistration.k8s.io/v1
+-    kind: ValidatingAdmissionPolicy
+-    metadata: {name: kp-pod-security, labels: {{ toJson $labels }}}
+-    spec:
+-      failurePolicy: Fail
+-      matchConstraints:
+-        namespaceSelector:
+-          matchExpressions:
+-            - {key: app.kubernetes.io/part-of, operator: In, values: {{ toJson $consumerRepos }}}
+-        resourceRules:
+-          - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
+-      variables:
+-        - name: containers
+-          expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])"
+-      validations:
+-        - expression: "!(has(object.spec.hostNetwork) && object.spec.hostNetwork) && !(has(object.spec.hostPID) && object.spec.hostPID) && !(has(object.spec.hostIPC) && object.spec.hostIPC)"
+-          message: "hostNetwork/hostPID/hostIPC are not allowed in application namespaces"
+-        - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
+-          message: "hostPath volumes are not allowed in application namespaces"
+-        - expression: "variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged))"
+-          message: "privileged containers are not allowed in application namespaces"
+-        - expression: "variables.containers.all(c, !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))"
+-          message: "hostPort is not allowed in application namespaces"
+-        - expression: "variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.capabilities) && has(c.securityContext.capabilities.add)) || c.securityContext.capabilities.add.all(x, x == 'NET_BIND_SERVICE'))"
+-          message: "only NET_BIND_SERVICE may be added to capabilities in application namespaces"
+-  - apiVersion: admissionregistration.k8s.io/v1
+-    kind: ValidatingAdmissionPolicyBinding
+-    metadata: {name: kp-pod-security, labels: {{ toJson $labels }}}
+-    spec:
+-      policyName: kp-pod-security
+-      validationActions: [Deny]
+--- a/k8s-cluster-infra/rbac/dev.yaml
++++ b/k8s-cluster-infra/rbac/dev.yaml
+@@ -1,6 +1,7 @@
+ # RBAC của danh tính deploy CI trên cluster `dev` (release platform-rbac, tier bootstrap; template: rbac/platform-rbac.yaml.gotmpl).
+ # platform-rbac chỉ được apply bởi danh tính BOOTSTRAP (admin của cluster, chạy tay: helmfile-deploy.sh dev bootstrap),
+-# không bao giờ bởi pipeline thường. Nó tạo: releaseHome của từng repo, ClusterRole/binding, ValidatingAdmissionPolicy.
++# không bao giờ bởi pipeline thường. Nó tạo: releaseHome của từng repo, ClusterRole/binding. ValidatingAdmissionPolicy nằm ở release
++# platform-vap (tier bootstrap-policy, rbac/platform-vap.yaml.gotmpl; helmfile-deploy.sh <env> bootstrap-policy).
+ # Mỗi repo một cặp group Kubernetes: plan (diff, chỉ đọc) và apply. Ánh xạ danh tính → group là việc của provider:
+ #   generic  OIDC claim groups / ServiceAccount riêng (kubeconfig File variable hoặc GitLab agent)
+ #   aws      EKS access entry: IAM role gitlab-<repo>-{plan,apply}-dev → kubernetesGroups (Terraform, ngoài repo này)
+@@ -129,6 +130,11 @@
+     - Service/kube-prometheus-stack-kube-etcd
+     - Service/kube-prometheus-stack-kube-proxy
+     - Service/kube-prometheus-stack-kube-scheduler
++  # RoleBinding kube-system (tên trong kubeSystemObjects) -> ServiceAccount duy nhất được làm subject; roleRef bắt buộc là Role cùng
++  # tên (VAP kp-boundary-k8s-cluster-infra, release platform-vap; F-2A-1 2026-11-25). Thiếu key = mọi RoleBinding kube-system bị deny.
++  kubeSystemBindingSubjects:
++    cert-manager:leaderelection: [cert-manager/cert-manager]
++    cert-manager-cainjector:leaderelection: [cert-manager/cert-manager-cainjector]
+ consumers:
+   k8s-deploy:
+     applyGroup: kp:k8s-deploy:apply
+--- a/k8s-cluster-infra/rbac/staging.yaml
++++ b/k8s-cluster-infra/rbac/staging.yaml
+@@ -1,6 +1,7 @@
+ # RBAC của danh tính deploy CI trên cluster `staging` (release platform-rbac, tier bootstrap; template: rbac/platform-rbac.yaml.gotmpl).
+ # platform-rbac chỉ được apply bởi danh tính BOOTSTRAP (admin của cluster, chạy tay: helmfile-deploy.sh staging bootstrap),
+-# không bao giờ bởi pipeline thường. Nó tạo: releaseHome của từng repo, ClusterRole/binding, ValidatingAdmissionPolicy.
++# không bao giờ bởi pipeline thường. Nó tạo: releaseHome của từng repo, ClusterRole/binding. ValidatingAdmissionPolicy nằm ở release
++# platform-vap (tier bootstrap-policy, rbac/platform-vap.yaml.gotmpl; helmfile-deploy.sh <env> bootstrap-policy).
+ # Mỗi repo một cặp group Kubernetes: plan (diff, chỉ đọc) và apply. Ánh xạ danh tính → group là việc của provider:
+ #   generic  OIDC claim groups / ServiceAccount riêng (kubeconfig File variable hoặc GitLab agent)
+ #   aws      EKS access entry: IAM role gitlab-<repo>-{plan,apply}-staging → kubernetesGroups (Terraform, ngoài repo này)
+@@ -129,6 +130,11 @@
+     - Service/kube-prometheus-stack-kube-etcd
+     - Service/kube-prometheus-stack-kube-proxy
+     - Service/kube-prometheus-stack-kube-scheduler
++  # RoleBinding kube-system (tên trong kubeSystemObjects) -> ServiceAccount duy nhất được làm subject; roleRef bắt buộc là Role cùng
++  # tên (VAP kp-boundary-k8s-cluster-infra, release platform-vap; F-2A-1 2026-11-25). Thiếu key = mọi RoleBinding kube-system bị deny.
++  kubeSystemBindingSubjects:
++    cert-manager:leaderelection: [cert-manager/cert-manager]
++    cert-manager-cainjector:leaderelection: [cert-manager/cert-manager-cainjector]
+ consumers:
+   k8s-deploy:
+     applyGroup: kp:k8s-deploy:apply
+--- a/k8s-platform/scripts/helmfile-deploy.sh
++++ b/k8s-platform/scripts/helmfile-deploy.sh
+@@ -5,9 +5,10 @@
+ #
+ # Usage: cd <repo> && <k8s-platform>/scripts/helmfile-deploy.sh <env> <diff|apply>
+ #   diff       helm diff against the cluster (read-only)
+-#   bootstrap  apply ONLY releases labelled tier=bootstrap (k8s-cluster-infra platform-rbac: releaseHome namespaces, RBAC,
+-#              ValidatingAdmissionPolicy) with the operator's cluster-admin kubeconfig. Manual break-glass step, refused in
+-#              CI. diff/apply never touch tier=bootstrap releases (the CI identities cannot, by design).
++#   bootstrap  apply ONLY releases labelled tier=bootstrap (k8s-cluster-infra platform-rbac: releaseHome namespaces, RBAC)
++#              with the operator's cluster-admin kubeconfig. Manual break-glass step, refused in CI.
++#   bootstrap-policy  same, for tier=bootstrap-policy (k8s-cluster-infra platform-vap: ValidatingAdmissionPolicy Deny), run
++#              after bootstrap and approved separately. diff/apply never touch either tier (the CI identities cannot, by design).
+ #   apply  helmfile apply (writes to the cluster), then every release of THIS repo must be `deployed` AND its
+ #          workloads (Deployment/StatefulSet/DaemonSet labelled app.kubernetes.io/instance=<release>) must finish
+ #          their rollout. A release that fails this check is rolled back to its previous revision (never uninstalled)
+@@ -38,14 +39,17 @@
+ ENV_FILE="environments/${ENV_NAME}.yaml"
+ 
+ usage() {
+-  printf 'usage: %s <env> <diff|apply|bootstrap>   (run from the repo root; env = environments/<env>.yaml)\n' "$0" >&2
++  printf 'usage: %s <env> <diff|apply|bootstrap|bootstrap-policy>   (run from the repo root; env = environments/<env>.yaml)\n' "$0" >&2
+   exit 2
+ }
+ 
+ if [[ -z "${ENV_NAME}" || ! "${ENV_NAME}" =~ ^[a-z0-9-]+$ || ! -f "${ENV_FILE}" || ! -f helmfile.yaml.gotmpl ]]; then usage; fi
+-case "${MODE}" in diff | apply | bootstrap) ;; *) usage ;; esac
+-# Releases this run may touch: bootstrap mode = tier=bootstrap only; pipeline modes = everything else.
+-if [[ "${MODE}" == "bootstrap" ]]; then SCOPE="tier=bootstrap"; else SCOPE="tier!=bootstrap"; fi
++case "${MODE}" in diff | apply | bootstrap | bootstrap-policy) ;; *) usage ;; esac
++# Releases this run may touch: each bootstrap mode = its own tier only; pipeline modes = everything else.
++case "${MODE}" in
++  bootstrap | bootstrap-policy) SCOPE="tier=${MODE}" ;;
++  *) SCOPE="tier!=bootstrap,tier!=bootstrap-policy" ;;
++esac
+ 
+ in_ci() { [[ "${CI:-}" == "true" ]]; }
+ 
+@@ -85,7 +89,7 @@
+ 
+ guard_inputs() {
+   local var
+-  if in_ci && [[ "${MODE}" == "bootstrap" ]]; then
++  if in_ci && [[ "${MODE}" == bootstrap* ]]; then
+     printf 'error: bootstrap is a manual break-glass step with the cluster-admin identity; never run it in CI\n' >&2
+     exit 1
+   fi
+@@ -282,7 +286,7 @@
+         ${extra[@]+"${extra[@]}"} apply --suppress-secrets --context 3
+       verify_releases "${ctx}"
+       ;;
+-    bootstrap)
++    bootstrap | bootstrap-policy)
+       helmfile --environment "${ENV_NAME}" --kube-context "${ctx}" --allow-no-matching-release --selector "${SCOPE}" \
+         ${extra[@]+"${extra[@]}"} apply --suppress-secrets --context 3
+       verify_releases "${ctx}"
+--- a/k8s-platform/scripts/validate-repo.sh
++++ b/k8s-platform/scripts/validate-repo.sh
+@@ -223,7 +223,7 @@
+   [[ -f "${rb}" ]] || return 0
+   for f in "${OUT}/rendered/${env}"/*.yaml; do
+     rel="$(basename "${f}" .yaml)"
+-    [[ "${rel}" == namespaces-* || "${rel}" == platform-rbac ]] && continue
++    [[ "${rel}" == namespaces-* || "${rel}" == platform-rbac || "${rel}" == platform-vap ]] && continue
+     extra+="$(yq e -r 'select(.kind != null and .kind != "Namespace") |
+       select(.metadata.namespace == null or .metadata.namespace == "kube-system") |
+       (.metadata.namespace // "") + "|" + .kind + "/" + .metadata.name' "${f}" | grep -v '^---$' |
+--- /dev/null
++++ b/k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl
+@@ -0,0 +1,158 @@
++{{- /*
++platform-vap — values của universal-app (chỉ extraObjects) cho release platform-vap (tier bootstrap-policy, lưu ở bootstrapHome).
++Tách khỏi platform-rbac (2026-11-25, Phase 3.3 Part 2a) để bootstrap RBAC (`--selector tier=bootstrap`) không kéo theo VAP Deny:
++mỗi release được áp và duyệt riêng (helmfile-deploy.sh <env> bootstrap | bootstrap-policy). CHỈ danh tính bootstrap apply.
++Đọc rbac/<env>.yaml + namespaces/<env>.yaml (đường dẫn readFile tương đối với thư mục rbac/).
++
++  kp-boundary-<repo>  mọi lệnh ghi của group apply chỉ hợp lệ trong phạm vi sở hữu (Deny).
++                      infra thêm: namespace chỉ theo namespaces/<env>.yaml với nhãn PSA đúng mức khai báo (F-2A-2);
++                      RoleBinding ở kube-system chỉ theo clusterInfra.kubeSystemBindingSubjects (F-2A-1);
++                      template workload không host access/privileged ngoài namespace khai báo privileged (F-2A-2).
++  kp-pod-security     chặn privileged/hostPath/hostNetwork/hostPID/hostIPC/hostPort ở namespace consumer (Deny).
++Mọi rule đánh giá `object` (trạng thái mới), nên CREATE, UPDATE và PATCH (đến admission dưới dạng UPDATE) bị kiểm như nhau.
++*/}}
++{{- $env := .Values.environment.env }}
++{{- $r := readFile (printf "%s.yaml" $env) | fromYaml }}
++{{- $infraNs := (readFile (printf "../namespaces/%s.yaml" $env) | fromYaml).infraNamespaces | default dict }}
++{{- $ci := $r.clusterInfra }}
++{{- $split := not (empty (index $ci "rbacGroup" | default "")) }}
++{{- $labels := dict "app.kubernetes.io/part-of" "platform-bootstrap" "app.kubernetes.io/component" "platform-vap" }}
++{{- $homes := dict "k8s-cluster-infra" (dict "home" $ci.releaseHome "release" $ci.namespacesRelease "apply" $ci.applyGroup "plan" $ci.planGroup) }}
++{{- range $repo, $c := $r.consumers }}{{ $_ := set $homes $repo (dict "home" $c.releaseHome "release" $c.namespacesRelease "apply" $c.applyGroup "plan" $c.planGroup) }}{{ end }}
++{{- $consumerRepos := keys $r.consumers | sortAlpha }}
++{{- $labelHas := "has(%s.metadata.labels) && %s.metadata.labels.exists(k, k == 'app.kubernetes.io/part-of' && %s.metadata.labels[k] == '%s')" }}
++{{- /* RoleBinding kube-system -> ServiceAccount được phép (F-2A-1). Thiếu key = không RoleBinding kube-system nào hợp lệ (fail-closed). */}}
++{{- $ksBindings := index $ci "kubeSystemBindingSubjects" | default dict }}
++{{- range $rb := keys $ksBindings }}
++  {{- if not (has (printf "RoleBinding/%s" $rb) $ci.kubeSystemObjects) }}{{ fail (printf "rbac/%s.yaml: kubeSystemBindingSubjects.%s không có RoleBinding/%s trong kubeSystemObjects" $env $rb $rb) }}{{ end }}
++{{- end }}
++{{- $psa := "pod-security.kubernetes.io" }}
++deployment: {enabled: false}
++serviceAccount: {create: false}
++extraObjects:
++  # ======================= ValidatingAdmissionPolicy: ranh giới ghi theo repo =======================
++  {{- range $repo := keys $homes | sortAlpha }}
++  {{- $h := index $homes $repo }}
++  {{- $isInfra := eq $repo "k8s-cluster-infra" }}
++  - apiVersion: admissionregistration.k8s.io/v1
++    kind: ValidatingAdmissionPolicy
++    metadata: {name: kp-boundary-{{ $repo }}, labels: {{ toJson $labels }}}
++    spec:
++      failurePolicy: Fail
++      matchConstraints:
++        resourceRules:
++          - {apiGroups: ["*"], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: ["*"], scope: "*"}
++        excludeResourceRules:
++          - {apiGroups: [authorization.k8s.io, authentication.k8s.io], apiVersions: ["*"], operations: [CREATE], resources: ["*"]}
++      matchConditions:
++        - name: is-{{ $repo }}-deployer
++          expression: {{ if and $isInfra $split }}{{ printf "'%s' in request.userInfo.groups || '%s' in request.userInfo.groups" $h.apply $ci.rbacGroup | quote }}{{ else }}{{ printf "'%s' in request.userInfo.groups" $h.apply | quote }}{{ end }}
++      variables:
++        # request.namespace không tồn tại với request cấp cluster (CEL: no such key) → luôn đọc qua biến này.
++        - name: ns
++          expression: "has(request.namespace) ? request.namespace : ''"
++        - name: owned
++          expression: {{ printf "namespaceObject != null && %s" (printf $labelHas "namespaceObject" "namespaceObject" "namespaceObject" $repo) | quote }}
++        - name: releaseState
++          expression: {{ printf "variables.ns == '%s' && request.kind.kind == 'Secret' && request.name.startsWith('sh.helm.release.v1.%s.')" $h.home $h.release | quote }}
++        - name: ownNamespaceObject
++          expression: {{ printf "(object == null || (%s)) && (oldObject == null || (%s))" (printf $labelHas "object" "object" "object" $repo) (printf $labelHas "oldObject" "oldObject" "oldObject" $repo) | quote }}
++        {{- if $isInfra }}
++        - name: ref
++          expression: "request.kind.kind + '/' + request.name"
++        - name: allowedCluster
++          expression: {{ printf "variables.ref in %s" (toJson $ci.clusterObjects) | quote }}
++        - name: allowedKubeSystem
++          expression: {{ printf "variables.ns == 'kube-system' && variables.ref in %s" (toJson $ci.kubeSystemObjects) | quote }}
++        # namespaces/<env>.yaml: tên namespace hạ tầng -> mức PSA enforce (khớp nhãn do release namespaces-infra render).
++        - name: nsLevels
++          expression: {{ toJson $infraNs | quote }}
++        - name: ksBindings
++          expression: {{ toJson $ksBindings | quote }}
++        - name: nsPsaOk
++          expression: {{ printf "object != null && request.name in variables.nsLevels && has(object.metadata.labels) && '%s/enforce' in object.metadata.labels && object.metadata.labels['%s/enforce'] == variables.nsLevels[request.name] && '%s/audit' in object.metadata.labels && object.metadata.labels['%s/audit'] == 'restricted' && '%s/warn' in object.metadata.labels && object.metadata.labels['%s/warn'] == 'restricted' && ['enforce-version', 'audit-version', 'warn-version'].all(v, !(('%s/' + v) in object.metadata.labels) || object.metadata.labels['%s/' + v] == 'latest')" $psa $psa $psa $psa $psa $psa $psa $psa | quote }}
++        - name: privilegedNs
++          expression: "variables.ns in variables.nsLevels && variables.nsLevels[variables.ns] == 'privileged'"
++        - name: isWorkload
++          expression: "(request.kind.group == '' && request.kind.kind in ['Pod', 'ReplicationController']) || (request.kind.group == 'apps' && request.kind.kind in ['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet']) || (request.kind.group == 'batch' && request.kind.kind in ['Job', 'CronJob'])"
++        - name: podSpec
++          expression: "(!variables.isWorkload || object == null) ? null : (request.kind.kind == 'Pod' ? object.spec : (request.kind.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : (has(object.spec.template) ? object.spec.template.spec : null)))"
++        - name: containers
++          expression: "variables.podSpec == null ? [] : variables.podSpec.containers + (has(variables.podSpec.initContainers) ? variables.podSpec.initContainers : []) + (has(variables.podSpec.ephemeralContainers) ? variables.podSpec.ephemeralContainers : [])"
++        {{- end }}
++      validations:
++        {{- if $isInfra }}
++        - expression: "(request.kind.group == '' && request.kind.kind == 'Namespace') ? variables.ownNamespaceObject : (variables.ns == '' ? variables.allowedCluster : (variables.owned || variables.releaseState || variables.allowedKubeSystem))"
++          messageExpression: "'k8s-cluster-infra may only write infra namespaces, its releaseHome, and the reviewed cluster/kube-system objects in rbac/<env>.yaml (request: ' + variables.ref + ' ns=' + variables.ns + ')'"
++        # F-2A-2: namespace chỉ theo namespaces/<env>.yaml, nhãn PSA đúng mức khai báo; không bỏ hay hạ nhãn khi UPDATE/PATCH.
++        - expression: "!(request.kind.group == '' && request.kind.kind == 'Namespace') || request.operation == 'DELETE' || variables.nsPsaOk"
++          messageExpression: "'k8s-cluster-infra may only write namespaces declared in namespaces/<env>.yaml, labelled pod-security enforce=<declared level>, audit=restricted, warn=restricted, version unset or latest (request: Namespace/' + request.name + ')'"
++        # Không role nào danh tính infra ghi được chứa wildcard hoặc verb leo quyền (chặn biến ClusterRole của chart thành admin).
++        - expression: "!(request.kind.kind in ['ClusterRole', 'Role']) || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, !(has(r.verbs) && (r.verbs.exists(v, v in ['*', 'escalate', 'bind', 'impersonate']))) && !(has(r.resources) && r.resources.exists(x, x == '*')) && !(has(r.apiGroups) && r.apiGroups.exists(g, g == '*')))"
++          message: "k8s-cluster-infra may not write roles with '*' or escalate/bind/impersonate"
++        # E-RBAC-1 hardening (2026-11-20, attack tests A4/A5/A6 in docs/MIGRATION.md §9.1): without these, an allowlisted name
++        # was enough to mint cluster-admin (CSR approval for kubernetes.io/kube-apiserver-client) or to bind the deploy identity
++        # itself to a controller role (cluster-wide Secret write). Primitives no infra chart needs are denied by content.
++        - expression: "!(request.kind.kind in ['ClusterRole', 'Role']) || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, !has(r.resources) || (!r.resources.exists(x, x in ['nodes/proxy', 'pods/exec', 'pods/attach', 'pods/portforward', 'pods/ephemeralcontainers', 'certificatesigningrequests/approval']) && !(r.resources.exists(x, x == 'signers') && (!has(r.resourceNames) || r.resourceNames.exists(n, n.startsWith('kubernetes.io/')))) && !(r.resources.exists(x, x == 'serviceaccounts/token') && !(request.kind.kind == 'ClusterRole' && request.name in [{{ range $i, $n := (index $ci "tokenRequestRoles" | default list) }}{{ if $i }}, {{ end }}'{{ $n }}'{{ end }}]))))"
++          message: "k8s-cluster-infra may not grant exec/attach/portforward, nodes/proxy, CSR approval, kubernetes.io/* signers, or serviceaccounts/token (outside clusterInfra.tokenRequestRoles)"
++        # Bindings ngoài kube-system: chỉ ServiceAccount của namespace hạ tầng; Group chỉ cho RoleBinding deployer của namespaces-infra,
++        # và chỉ trong namespace hạ tầng (F-2A-1: trước đây Group + kp-infra-writer hợp lệ ở mọi namespace, kể cả kube-system).
++        - expression: {{ printf "!(request.kind.kind in ['ClusterRoleBinding', 'RoleBinding']) || request.operation == 'DELETE' || variables.ns == 'kube-system' || !has(object.subjects) || object.subjects.all(s, (s.kind == 'ServiceAccount' && (has(s.namespace) ? s.namespace : variables.ns) in %s) || (request.kind.kind == 'RoleBinding' && variables.owned && s.kind == 'Group' && object.roleRef.kind == 'ClusterRole' && ((s.name == '%s' && object.roleRef.name == 'kp-infra-writer') || (s.name == '%s' && object.roleRef.name == 'kp-app-reader'))))" (toJson (keys $infraNs | sortAlpha)) $ci.applyGroup $ci.planGroup | quote }}
++          message: "k8s-cluster-infra bindings may only name ServiceAccounts of infra namespaces (Group subjects: namespaces-infra deployer RoleBindings in infra namespaces only)"
++        # F-2A-1: RoleBinding kube-system = đúng tên trong kubeSystemBindingSubjects, roleRef Role cùng tên, subject chỉ các SA khai báo.
++        - expression: "!(request.kind.kind == 'RoleBinding' && variables.ns == 'kube-system') || request.operation == 'DELETE' || (request.name in variables.ksBindings && object.roleRef.kind == 'Role' && object.roleRef.name == request.name && has(object.subjects) && size(object.subjects) > 0 && object.subjects.all(s, s.kind == 'ServiceAccount' && has(s.namespace) && (s.namespace + '/' + s.name) in variables.ksBindings[request.name]))"
++          messageExpression: "'k8s-cluster-infra RoleBindings in kube-system must match clusterInfra.kubeSystemBindingSubjects: same-name Role, listed ServiceAccounts only (request: RoleBinding/' + request.name + ')'"
++        # kube-system: only leader-election Roles (leases).
++        - expression: "!(request.kind.kind == 'Role' && variables.ns == 'kube-system') || request.operation == 'DELETE' || !has(object.rules) || object.rules.all(r, has(r.apiGroups) && r.apiGroups.all(g, g == 'coordination.k8s.io') && has(r.resources) && r.resources.all(x, x == 'leases'))"
++          message: "k8s-cluster-infra Roles in kube-system may only grant coordination.k8s.io leases"
++        # F-2A-2: template workload (Pod, RC, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob) không host access/privileged
++        # ngoài namespace khai báo privileged (monitoring: node-exporter). PSA vẫn là lớp chính ở mức pod.
++        - expression: "!variables.isWorkload || request.operation == 'DELETE' || variables.privilegedNs || variables.podSpec == null || (!(has(variables.podSpec.hostNetwork) && variables.podSpec.hostNetwork) && !(has(variables.podSpec.hostPID) && variables.podSpec.hostPID) && !(has(variables.podSpec.hostIPC) && variables.podSpec.hostIPC) && (!has(variables.podSpec.volumes) || variables.podSpec.volumes.all(v, !has(v.hostPath))))"
++          messageExpression: "'k8s-cluster-infra workloads may not use hostNetwork/hostPID/hostIPC/hostPath outside privileged infra namespaces (request: ' + variables.ref + ' ns=' + variables.ns + ')'"
++        - expression: "!variables.isWorkload || request.operation == 'DELETE' || variables.privilegedNs || variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged) && (!has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0)) && (!(has(c.securityContext) && has(c.securityContext.capabilities) && has(c.securityContext.capabilities.add)) || c.securityContext.capabilities.add.all(x, x == 'NET_BIND_SERVICE')))"
++          messageExpression: "'k8s-cluster-infra workloads may not run privileged containers, hostPort, or add capabilities other than NET_BIND_SERVICE outside privileged infra namespaces (request: ' + variables.ref + ' ns=' + variables.ns + ')'"
++        {{- else }}
++        - expression: "(request.kind.group == '' && request.kind.kind == 'Namespace') ? variables.ownNamespaceObject : (variables.ns != '' && (variables.owned || variables.releaseState))"
++          messageExpression: {{ printf "'%s may only write in namespaces labelled app.kubernetes.io/part-of=%s, plus its release state in %s (request: ' + request.kind.kind + ' ' + variables.ns + '/' + request.name + ')'" $repo $repo $h.home | quote }}
++        {{- end }}
++  - apiVersion: admissionregistration.k8s.io/v1
++    kind: ValidatingAdmissionPolicyBinding
++    metadata: {name: kp-boundary-{{ $repo }}, labels: {{ toJson $labels }}}
++    spec:
++      policyName: kp-boundary-{{ $repo }}
++      validationActions: [Deny]
++  {{- end }}
++  # ======================= ValidatingAdmissionPolicy: pod security ở namespace consumer =======================
++  # Áp cho MỌI pod trong namespace của repo consumer, bất kể ai tạo (controller tạo pod từ Deployment), kể cả khi PSA của env chỉ
++  # ở mức audit/warn (podSecurity.enforce: ""). Hạ tầng (monitoring cần hostNetwork/hostPID) không thuộc phạm vi này.
++  - apiVersion: admissionregistration.k8s.io/v1
++    kind: ValidatingAdmissionPolicy
++    metadata: {name: kp-pod-security, labels: {{ toJson $labels }}}
++    spec:
++      failurePolicy: Fail
++      matchConstraints:
++        namespaceSelector:
++          matchExpressions:
++            - {key: app.kubernetes.io/part-of, operator: In, values: {{ toJson $consumerRepos }}}
++        resourceRules:
++          - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
++      variables:
++        - name: containers
++          expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])"
++      validations:
++        - expression: "!(has(object.spec.hostNetwork) && object.spec.hostNetwork) && !(has(object.spec.hostPID) && object.spec.hostPID) && !(has(object.spec.hostIPC) && object.spec.hostIPC)"
++          message: "hostNetwork/hostPID/hostIPC are not allowed in application namespaces"
++        - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
++          message: "hostPath volumes are not allowed in application namespaces"
++        - expression: "variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged))"
++          message: "privileged containers are not allowed in application namespaces"
++        - expression: "variables.containers.all(c, !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))"
++          message: "hostPort is not allowed in application namespaces"
++        - expression: "variables.containers.all(c, !(has(c.securityContext) && has(c.securityContext.capabilities) && has(c.securityContext.capabilities.add)) || c.securityContext.capabilities.add.all(x, x == 'NET_BIND_SERVICE'))"
++          message: "only NET_BIND_SERVICE may be added to capabilities in application namespaces"
++  - apiVersion: admissionregistration.k8s.io/v1
++    kind: ValidatingAdmissionPolicyBinding
++    metadata: {name: kp-pod-security, labels: {{ toJson $labels }}}
++    spec:
++      policyName: kp-pod-security
++      validationActions: [Deny]

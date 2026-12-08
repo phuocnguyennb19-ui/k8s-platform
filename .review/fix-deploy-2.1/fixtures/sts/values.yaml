@@ -1,0 +1,34 @@
+# sts: StatefulSet with a volumeClaimTemplate (default StorageClass) and its headless Service.
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"
+deployment:
+  kind: StatefulSet
+  replicas: 2
+  ports:
+    - name: http
+      containerPort: 9898
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+  volumeMounts:
+    - name: data
+      mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 64Mi
+configMap:
+  enabled: true
+  data:
+    SHARDS: 3
+service:
+  enabled: true
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

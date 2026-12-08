@@ -1,0 +1,8 @@
+NOTES.txt kiểm offline (helm template không render NOTES; helm install --dry-run=client cần cluster):
+bản sao chart trong scratchpad, NOTES.txt chép thành notes.txt và render qua ConfigMap tạm
+  templates/zz-notes-check.yaml: data.notes = tpl (.Files.Get "notes.txt") .
+secret.enabled=true, không salt  -> "WARNING: platform.checksumSalt is not set. ... readable by anyone who can read pods in demo ..."
+secret.enabled=true, có salt     -> chuỗi rỗng (không có salt trong output)
+secret.enabled=false             -> chuỗi rỗng
+Ghi chú: một lần thử `helm install d charts/universal-app --dry-run=client -n demo` đã gọi GET /version tới context
+kube mặc định (127.0.0.1:56154, connection refused). Không có thao tác ghi; không thử lại.

@@ -1,0 +1,149 @@
+diff -ruN a/charts/universal-app/templates/httproute.yaml charts/universal-app/templates/httproute.yaml
+--- a/charts/universal-app/templates/httproute.yaml	2026-11-16 15:39:54
++++ b/charts/universal-app/templates/httproute.yaml	2026-11-27 14:33:16
+@@ -8,7 +8,33 @@
+ {{- fail "universal-app: httpRoute.parentRefs needs at least one Gateway" }}
+ {{- end }}
+ {{- $fullname := include "universal-app.fullname" . }}
+-{{- $rules := $r.rules | default (list (dict "matches" (list (dict "path" (dict "type" "PathPrefix" "value" "/"))) "backendRefs" (list (dict "name" $fullname "port" (first .Values.service.ports).port)))) }}
++{{- $portNumbers := list }}
++{{- range .Values.service.ports }}{{ $portNumbers = append $portNumbers (int .port) }}{{ end }}
++{{- /* Gateway API ports are numbers (no named ports): a string of digits renders as a number, any other string fails;
++       a backendRef to the chart's own Service must use one of service.ports. */}}
++{{- $rules := list }}
++{{- range $ri, $rule := $r.rules | default (list (dict "matches" (list (dict "path" (dict "type" "PathPrefix" "value" "/"))) "backendRefs" (list (dict "name" $fullname "port" (first .Values.service.ports).port)))) }}
++{{- $rule = deepCopy $rule }}
++{{- if $rule.backendRefs }}
++{{- $refs := list }}
++{{- range $bi, $b := $rule.backendRefs }}
++{{- $where := printf "httpRoute.rules[%d].backendRefs[%d].port" $ri $bi }}
++{{- if and (kindIs "map" $b) (hasKey $b "port") (not (kindIs "invalid" $b.port)) }}
++{{- if kindIs "string" $b.port }}
++{{- if not (regexMatch "^[0-9]+$" $b.port) }}{{ fail (printf "universal-app: %s %q must be a port number (Gateway API has no named ports)" $where $b.port) }}{{ end }}
++{{- $_ := set $b "port" (atoi $b.port) }}
++{{- end }}
++{{- $own := and (eq (toString $b.name) $fullname) (has (toString ($b.kind | default "Service")) (list "Service")) (eq (toString ($b.group | default "")) "") (or (not $b.namespace) (eq (toString $b.namespace) (include "universal-app.namespace" $))) }}
++{{- if and $own (not (has (int $b.port) $portNumbers)) }}
++{{- fail (printf "universal-app: %s %v is not a port of Service %s (service.ports[].port: %s)" $where $b.port $fullname (join ", " $portNumbers)) }}
++{{- end }}
++{{- end }}
++{{- $refs = append $refs $b }}
++{{- end }}
++{{- $_ := set $rule "backendRefs" $refs }}
++{{- end }}
++{{- $rules = append $rules $rule }}
++{{- end }}
+ apiVersion: gateway.networking.k8s.io/v1
+ kind: HTTPRoute
+ metadata:
+diff -ruN a/charts/universal-app/templates/ingress.yaml charts/universal-app/templates/ingress.yaml
+--- a/charts/universal-app/templates/ingress.yaml	2026-11-16 14:40:46
++++ b/charts/universal-app/templates/ingress.yaml	2026-11-27 14:32:51
+@@ -9,6 +9,8 @@
+ {{- end }}
+ {{- $svcName := include "universal-app.fullname" . }}
+ {{- $defaultPort := (first .Values.service.ports).name }}
++{{- $portNames := list }}{{ $portNumbers := list }}
++{{- range .Values.service.ports }}{{ $portNames = append $portNames (toString .name) }}{{ $portNumbers = append $portNumbers (int .port) }}{{ end }}
+ apiVersion: networking.k8s.io/v1
+ kind: Ingress
+ metadata:
+@@ -22,21 +24,39 @@
+     {{- toYaml . | nindent 4 }}
+   {{- end }}
+   rules:
+-    {{- range $ing.hosts }}
++    {{- range $hi, $h := $ing.hosts }}
+     - {{- with .host }}
+       host: {{ . | quote }}
+       {{- end }}
+       http:
+         paths:
+-          {{- range (.paths | default (list (dict))) }}
++          {{- range $pi, $p := (.paths | default (list (dict))) }}
+           {{- $port := .port | default $defaultPort }}
++          {{- $where := printf "ingress.hosts[%d].paths[%d].port" $hi $pi }}
++          {{- $backend := .service | default $svcName }}
++          {{- /* A string of digits is a port number (a port name always has a letter): "8080" used to render as name: 8080,
++                 which the API server rejects. Names follow DNS-1035; ports of the chart's own Service are checked by name/number. */}}
++          {{- $isNumber := or (not (kindIs "string" $port)) (regexMatch "^[0-9]+$" (toString $port)) }}
++          {{- if $isNumber }}
++          {{- $port = ternary (atoi (toString $port)) (int $port) (kindIs "string" $port) }}
++          {{- if and (eq $backend $svcName) (not (has $port $portNumbers)) }}
++          {{- fail (printf "universal-app: %s %d is not a port of Service %s (service.ports[].port: %s)" $where $port $svcName (join ", " $portNumbers)) }}
++          {{- end }}
++          {{- else }}
++          {{- if or (gt (len $port) 15) (not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $port)) }}
++          {{- fail (printf "universal-app: %s %q is neither a port number nor a valid port name (DNS-1035 label, at most 15 characters)" $where $port) }}
++          {{- end }}
++          {{- if and (eq $backend $svcName) (not (has $port $portNames)) }}
++          {{- fail (printf "universal-app: %s %q is not a port name of Service %s (service.ports[].name: %s)" $where $port $svcName (join ", " $portNames)) }}
++          {{- end }}
++          {{- end }}
+           - path: {{ .path | default "/" }}
+             pathType: {{ .pathType | default "Prefix" }}
+             backend:
+               service:
+-                name: {{ .service | default $svcName }}
++                name: {{ $backend }}
+                 port:
+-                  {{- if kindIs "string" $port }}
++                  {{- if not $isNumber }}
+                   name: {{ $port }}
+                   {{- else }}
+                   number: {{ $port }}
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 14:30:48
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:33:39
+@@ -157,6 +157,17 @@
+ expect_fail "HPA raw Resource Utilization metric"     "scales on memory utilization"                     --set autoscaling.enabled=true --set deployment.resources.requests.cpu=1 --set-json 'autoscaling.metrics=[{"type":"Resource","resource":{"name":"memory","target":{"type":"Utilization","averageUtilization":70}}}]'
+ expect_fail "HPA ContainerResource on app"            "scales on memory utilization"                     --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"ContainerResource","containerResource":{"name":"memory","container":"app","target":{"type":"Utilization","averageUtilization":70}}}]'
+ expect_fail "schema: allowMissingRequests type"       "allowMissingRequests"                             --set autoscaling.enabled=true --set autoscaling.allowMissingRequests=maybe
++# 1.5.0 C3: Ingress/HTTPRoute ports: numbers, digit strings, names; the chart's own Service must declare them.
++ING=(--set service.enabled=true --set ingress.enabled=true --set 'ingress.hosts[0].host=a.example.com')
++expect_fail "ingress port name not in service"        'ingress.hosts\[0\].paths\[0\].port "grpc" is not a port name of Service demo' "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=grpc'
++expect_fail "ingress port number not in service"      'ingress.hosts\[0\].paths\[0\].port 8080 is not a port of Service demo'        "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=8080'
++expect_fail "ingress digit string not in service"     'port 8080 is not a port of Service demo'          "${ING[@]}" --set-string 'ingress.hosts[0].paths[0].port=8080'
++expect_fail "schema: ingress port name not DNS-1035"  "/ingress/hosts/0/paths/0/port"                    "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=Bad_Name'
++expect_fail "ingress port name check without schema"  'is neither a port number nor a valid port name'   "${ING[@]}" --skip-schema-validation --set 'ingress.hosts[0].paths[0].port=Bad_Name'
++expect_fail "ingress 2nd host, 2nd path"              'ingress.hosts\[1\].paths\[1\].port "metrics"'    "${ING[@]}" --set 'ingress.hosts[1].host=b.example.com' --set 'ingress.hosts[1].paths[0].path=/' --set 'ingress.hosts[1].paths[1].path=/m' --set 'ingress.hosts[1].paths[1].port=metrics'
++HR=(--api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw')
++expect_fail "httproute named port"                    'httpRoute.rules\[0\].backendRefs\[0\].port "http" must be a port number' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"http"}]}]'
++expect_fail "httproute port not in service"           'httpRoute.rules\[0\].backendRefs\[0\].port 8080 is not a port of Service demo' "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":8080}]}]'
+ 
+ # 3b. Values reach the rendered manifest (values -> schema -> template -> output).
+ expect_render() {
+@@ -261,6 +272,21 @@
+   expect_render "HPA AverageValue needs no request"    "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"Resource","resource":{"name":"cpu","target":{"type":"AverageValue","averageValue":"500m"}}}]'
+   expect_render "HPA ContainerResource on a sidecar"   "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"ContainerResource","containerResource":{"name":"cpu","container":"proxy","target":{"type":"Utilization","averageUtilization":70}}}]'
+   expect_render "HPA External metric needs no request" "$hpa_count" "1" --set autoscaling.enabled=true --set-json 'autoscaling.metrics=[{"type":"External","external":{"metric":{"name":"queue"},"target":{"type":"AverageValue","averageValue":"30"}}}]'
++
++  # 1.5.0 C3: what each port form renders to.
++  ING=(--set service.enabled=true --set ingress.enabled=true --set 'ingress.hosts[0].host=a.example.com')
++  ing_port='select(.kind == "Ingress") | .spec.rules[0].http.paths[0].backend.service.port | to_entries | .[0].key + "=" + (.[0].value | tostring)'
++  expect_render "ingress port default (first name)"  "$ing_port" "name=http"   "${ING[@]}"
++  expect_render "ingress port number"                "$ing_port" "number=80"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=80'
++  expect_render "ingress port digit string"          "$ing_port" "number=80"   "${ING[@]}" --set-string 'ingress.hosts[0].paths[0].port=80'
++  expect_render "ingress port name"                  "$ing_port" "name=http"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].port=http'
++  expect_render "ingress other service: digit string" "$ing_port" "number=8080" "${ING[@]}" --set 'ingress.hosts[0].paths[0].service=other' --set-string 'ingress.hosts[0].paths[0].port=8080'
++  expect_render "ingress other service: any name"    "$ing_port" "name=grpc"   "${ING[@]}" --set 'ingress.hosts[0].paths[0].service=other' --set 'ingress.hosts[0].paths[0].port=grpc'
++  HR=(--api-versions gateway.networking.k8s.io/v1 --set service.enabled=true --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw')
++  hr_port='select(.kind == "HTTPRoute") | .spec.rules[0].backendRefs[0].port | tag + "=" + tostring'
++  expect_render "httproute default port"             "$hr_port" '!!int=80'     "${HR[@]}"
++  expect_render "httproute digit string"             "$hr_port" '!!int=80'     "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"80"}]}]'
++  expect_render "httproute other backend not checked" "$hr_port" '!!int=8080'  "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"other","port":8080}]}]'
+ 
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+diff -ruN a/charts/universal-app/values.schema.json charts/universal-app/values.schema.json
+--- a/charts/universal-app/values.schema.json	2026-11-27 14:28:38
++++ b/charts/universal-app/values.schema.json	2026-11-27 14:32:27
+@@ -78,7 +78,7 @@
+                   "properties": {
+                     "path": {"type": "string"},
+                     "pathType": {"enum": ["Prefix", "Exact", "ImplementationSpecific"]},
+-                    "port": {"type": ["integer", "string"]},
++                    "port": {"type": ["integer", "string"], "minimum": 1, "maximum": 65535, "pattern": "^([0-9]+|[a-z]([-a-z0-9]*[a-z0-9])?)$", "maxLength": 15, "description": "Service port: a number (a string of digits renders as a number) or a port name (DNS-1035 label, at most 15 characters). For the chart's own Service it must be one of service.ports."},
+                     "service": {"type": "string"}
+                   }
+                 }

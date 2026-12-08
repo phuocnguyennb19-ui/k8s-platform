@@ -1,0 +1,42 @@
+--- a/helmfile.yaml.gotmpl
++++ b/helmfile.yaml.gotmpl
+@@ -64,6 +64,21 @@
+   {{- end }}
+ {{- end }}
+ 
++{{- /* universal-app >= 2.0.0 (D64 of k8s-platform): the releases that carry platform objects through extraObjects (Namespace,
++     RBAC, admission, ClusterIssuer) need platform.extraObjects.mode=infrastructure. Chart 1.x has no such key and its schema
++     rejects it, so the flag follows the chart: pinned chart = appChart.version >= 2.0.0; local chart (APP_CHART, tests) = its
++     values.schema.json declares platform.extraObjects. Raising the pin therefore switches the flag in the same change.
++     Never set by application values. */}}
++{{- $carrierMode := false }}
++{{- if env "APP_CHART" }}
++  {{- $acSchema := readFile (printf "%s/values.schema.json" (env "APP_CHART")) | fromJson }}
++  {{- $carrierMode = hasKey (dig "properties" "platform" "properties" dict $acSchema) "extraObjects" }}
++{{- else }}
++  {{- $carrierMode = ge (semver $acVersion).Major 2 }}
++{{- end }}
++{{- $infraValues := dict }}
++{{- if $carrierMode }}{{ $infraValues = dict "platform" (dict "extraObjects" (dict "mode" "infrastructure")) }}{{ end }}
++
+ {{- /* ---------- ranh giới namespace (policies/namespaces.yaml) ---------- */}}
+ {{- $pol := readFile "policies/namespaces.yaml" | fromYaml | default dict }}
+ {{- $releaseHome := $pol.releaseHome | default "kube-system" }}
+@@ -102,6 +117,7 @@
+   {{- if not (isFile (printf "%s/values.yaml" $dir)) }}{{ fail (printf "%s: thiếu values.yaml (không có values.yaml thì không phải app)" $w) }}{{ end }}
+   {{- $v := readFile (printf "%s/values.yaml" $dir) | fromYaml }}
+   {{- if or (not (kindIs "map" $v)) (empty $v) }}{{ fail (printf "%s/values.yaml: phải là map YAML không rỗng" $w) }}{{ end }}
++  {{- if hasKey $v "platform" }}{{ fail (printf "%s/values.yaml: key 'platform' (vd. platform.extraObjects.mode, checksumSalt) do lớp platform đặt, không được đặt trong values của app" $w) }}{{ end }}
+   {{- $ns := dig "namespaceOverride" "" $v | default $name | toString }}
+   {{- if not (regexMatch $dns1123 $ns) }}{{ fail (printf "%s/values.yaml: namespaceOverride '%v' phải là DNS-1123" $w $ns) }}{{ end }}
+   {{- if hasKey $owner $ns }}{{ fail (printf "%s: namespace '%s' không thuộc k8s-deploy (%s; policies/namespaces.yaml)" $w $ns (index $owner $ns)) }}{{ end }}
+@@ -204,6 +220,9 @@
+         serviceAccount: {create: false}
+         extraObjects:
+           {{- toYaml $objects | nindent 10 }}
++      {{- with $infraValues }}
++      - {{ toJson . }}
++      {{- end }}
+ 
+ {{- /* ===================== <DEPLOY_DIR>/<env>/<app> — sau namespaces-apps =====================
+      One release per discovered app; name = directory name; values = that app's own files only (no shared values,

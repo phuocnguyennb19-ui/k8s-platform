@@ -1,0 +1,39 @@
+Templating release=namespaces-apps, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app
+in ./helmfile.yaml.gotmpl: command "/opt/homebrew/bin/helm" exited with non-zero status:
+
+PATH:
+  /opt/homebrew/bin/helm
+
+ARGS:
+  0: helm (4 bytes)
+  1: --kube-context (14 bytes)
+  2: CHANGEME-kube-context-dev (25 bytes)
+  3: template (8 bytes)
+  4: namespaces-apps (15 bytes)
+  5: /Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app (99 bytes)
+  6: --kube-version (14 bytes)
+  7: 1.30.0 (6 bytes)
+  8: --kube-context (14 bytes)
+  9: CHANGEME-kube-context-dev (25 bytes)
+  10: --namespace (11 bytes)
+  11: helmfile-apps (13 bytes)
+  12: --values (8 bytes)
+  13: /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/helmfile4077703483/helmfile-apps-namespaces-apps-values-6985878d6d (115 bytes)
+  14: --values (8 bytes)
+  15: /var/folders/5q/94b4j5kn4m35pkp965ccq5f00000gn/T/helmfile2368719822/helmfile-apps-namespaces-apps-values-57dc8c9f6d (115 bytes)
+
+ERROR:
+  exit status 1
+
+EXIT STATUS
+  1
+
+STDERR:
+  Error: values don't meet the specifications of the schema(s) in the following chart(s):
+  universal-app:
+  - at '': additional properties 'platform' not allowed
+
+COMBINED OUTPUT:
+  Error: values don't meet the specifications of the schema(s) in the following chart(s):
+  universal-app:
+  - at '': additional properties 'platform' not allowed

@@ -1,0 +1,7 @@
+{{- range $key := keys (.Values.workers | default dict) | sortAlpha }}
+{{- $w := get $.Values.workers $key | default dict }}
+{{- if dig "enabled" true $w }}
+---
+{{ include "universal-app.deployment" (dict "root" $ "w" $w "suffix" $key "component" (printf "worker-%s" $key) "autoscaling" ($w.autoscaling | default dict) "main" false) }}
+{{- end }}
+{{- end }}

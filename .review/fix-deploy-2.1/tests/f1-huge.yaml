@@ -1,0 +1,2 @@
+image: {repository: nginx, tag: "1.27"}
+env: {TOO_BIG: 12345678901234567890}

@@ -1,0 +1,21 @@
+{
+ "apiVersion": "cert-manager.io/v1",
+ "kind": "ClusterIssuer",
+ "metadata": {
+  "name": "letsencrypt",
+  "labels": {
+   "app.kubernetes.io/part-of": "k8s-cluster-infra"
+  }
+ },
+ "spec": {
+  "venafi": {
+   "zone": "z",
+   "cloud": {
+    "apiTokenSecretRef": {
+     "name": "t",
+     "key": "k"
+    }
+   }
+  }
+ }
+}

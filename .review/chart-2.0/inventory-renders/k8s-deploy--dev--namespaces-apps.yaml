@@ -1,0 +1,85 @@
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: k8s-deploy
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  name: grafana
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: k8s-deploy
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  name: orders
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-apply
+  namespace: grafana
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-writer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:apply
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-plan
+  namespace: grafana
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-reader
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:plan
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-apply
+  namespace: orders
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-writer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:apply
+---
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kp-deployer-plan
+  namespace: orders
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kp-app-reader
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: kp:k8s-deploy:plan
+

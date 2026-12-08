@@ -1,0 +1,3 @@
+Templating release=namespaces-apps, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/charts/universal-app
+Templating release=grafana, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/charts/universal-app
+Templating release=orders-api, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/charts/universal-app

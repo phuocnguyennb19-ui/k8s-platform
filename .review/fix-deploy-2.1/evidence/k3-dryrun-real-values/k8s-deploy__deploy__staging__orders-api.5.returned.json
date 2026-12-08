@@ -1,0 +1,77 @@
+{
+    "apiVersion": "autoscaling/v2",
+    "kind": "HorizontalPodAutoscaler",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"autoscaling/v2\",\"kind\":\"HorizontalPodAutoscaler\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/component\":\"main\",\"app.kubernetes.io/instance\":\"orders-api\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"orders-api\",\"app.kubernetes.io/part-of\":\"shop\",\"app.kubernetes.io/version\":\"1.4.2\",\"environment\":\"staging\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"orders-api\",\"namespace\":\"kp-test\"},\"spec\":{\"behavior\":{\"scaleDown\":{\"stabilizationWindowSeconds\":300}},\"maxReplicas\":3,\"metrics\":[{\"resource\":{\"name\":\"cpu\",\"target\":{\"averageUtilization\":70,\"type\":\"Utilization\"}},\"type\":\"Resource\"}],\"minReplicas\":2,\"scaleTargetRef\":{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"name\":\"orders-api\"}}}\n"
+        },
+        "creationTimestamp": "2026-12-01T06:55:20Z",
+        "labels": {
+            "app.kubernetes.io/component": "main",
+            "app.kubernetes.io/instance": "orders-api",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "orders-api",
+            "app.kubernetes.io/part-of": "shop",
+            "app.kubernetes.io/version": "1.4.2",
+            "environment": "staging",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "orders-api",
+        "namespace": "kp-test",
+        "uid": "595c1c52-dca9-4b44-9c6a-06b66404b4d7"
+    },
+    "spec": {
+        "behavior": {
+            "scaleDown": {
+                "policies": [
+                    {
+                        "periodSeconds": 15,
+                        "type": "Percent",
+                        "value": 100
+                    }
+                ],
+                "selectPolicy": "Max",
+                "stabilizationWindowSeconds": 300
+            },
+            "scaleUp": {
+                "policies": [
+                    {
+                        "periodSeconds": 15,
+                        "type": "Pods",
+                        "value": 4
+                    },
+                    {
+                        "periodSeconds": 15,
+                        "type": "Percent",
+                        "value": 100
+                    }
+                ],
+                "selectPolicy": "Max",
+                "stabilizationWindowSeconds": 0
+            }
+        },
+        "maxReplicas": 3,
+        "metrics": [
+            {
+                "resource": {
+                    "name": "cpu",
+                    "target": {
+                        "averageUtilization": 70,
+                        "type": "Utilization"
+                    }
+                },
+                "type": "Resource"
+            }
+        ],
+        "minReplicas": 2,
+        "scaleTargetRef": {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "orders-api"
+        }
+    },
+    "status": {
+        "currentMetrics": null,
+        "desiredReplicas": 0
+    }
+}

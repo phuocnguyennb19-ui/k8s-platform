@@ -1,0 +1,64 @@
+diff -ruN F1/universal-app/templates/_helpers.tpl F2/universal-app/templates/_helpers.tpl
+--- universal-app/templates/_helpers.tpl	2026-12-01 10:39:13
++++ universal-app/templates/_helpers.tpl	2026-12-01 10:44:11
+@@ -373,10 +373,19 @@
+   affinity:
+     {{- toYaml . | nindent 4 }}
+   {{- end }}
++  {{- /* Every workload (main, workers, jobs, cron jobs) inherits the shared constraints and gets its OWN pod selector
++         added; a labelSelector there would make every workload spread on the same pods, so it is refused. Each item is
++         deep-copied before the merge: merge writes into the maps it is given, and a shared item used to keep the first
++         workload's selector for the next ones (DA-1). */}}
++  {{- range $i, $c := ($V.topologySpreadConstraints | default list) }}
++  {{- if and (kindIs "map" $c) (hasKey $c "labelSelector") }}
++  {{- fail (printf "universal-app: topologySpreadConstraints[%d].labelSelector is set in the shared topologySpreadConstraints, which every workload inherits; the chart adds each workload's own pod selector there. Remove labelSelector, or set it in <workload>.topologySpreadConstraints (deployment, workers.<key>, jobs.<key>, cronJobs.<key>) for the workload it is meant for" $i) }}
++  {{- end }}
++  {{- end }}
+   {{- with coalesce $w.topologySpreadConstraints $V.topologySpreadConstraints }}
+   topologySpreadConstraints:
+     {{- range . }}
+-    - {{ toYaml (merge (dict) . (dict "labelSelector" (dict "matchLabels" $sel))) | nindent 6 | trim }}
++    - {{ toYaml (merge (dict) (deepCopy .) (dict "labelSelector" (dict "matchLabels" (deepCopy $sel)))) | nindent 6 | trim }}
+     {{- end }}
+   {{- end }}
+   {{- with $inits }}
+diff -ruN F1/universal-app/tests/validate.sh F2/universal-app/tests/validate.sh
+--- universal-app/tests/validate.sh	2026-12-01 10:42:47
++++ universal-app/tests/validate.sh	2026-12-01 10:44:51
+@@ -115,6 +115,8 @@
+ # 2.1.0 F1 (fix-deploy-2.1): numbers a values file cannot carry exactly, and plain values in secret.data.
+ expect_fail "F1 env integer beyond 2^53"    "larger than a values file can carry exactly" --set-json 'env={"A":12345678901234567890}'
+ expect_fail "F1 configMap tiny number"      "has no plain decimal form"       --set configMap.enabled=true --set-json 'configMap.data={"A":0.0000001}'
++expect_fail "F2 shared spread labelSelector" "topologySpreadConstraints\[0\].labelSelector is set in the shared" --set-json 'topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"a":"b"}}}]'
++expect_fail "F2 shared spread labelSelector, worker" "labelSelector is set in the shared" --set deployment.enabled=false --set-json 'workers={"w":{"command":["a"]}}' --set-json 'topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"k","whenUnsatisfiable":"DoNotSchedule","labelSelector":{"matchExpressions":[]}}]'
+ expect_fail "F1 secret.data number"         "put the plain value in secret.stringData.X" --skip-schema-validation --set secret.enabled=true --set-json 'secret.data={"X":123}'
+ expect_fail "schema: probe typo"            "intialDelaySeconds"              --set deployment.livenessProbe.intialDelaySeconds=5
+ expect_fail "schema: resources typo"        "request"                         --set deployment.resources.request.cpu=1
+@@ -576,6 +578,27 @@
+     --set secret.enabled=true --set-json 'secret.stringData={"PIN":12345678,"ON":true,"E":""}'
+   expect_render "F1 worker env number" 'select(.kind == "Deployment" and .metadata.name == "demo-w") | .spec.template.spec.containers[0].env[0].value' "2000000" \
+     --set-json 'workers={"w":{"command":["a"],"env":{"N":2000000}}}'
++
++  # 2.1.0 F2 (fix-deploy-2.1, DA-1): each workload spreads on its own pods.
++  TSC='topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"ScheduleAnyway"}]'
++  WAB='workers={"a":{"command":["a"]},"b":{"command":["b"]}}'
++  expect_render "F2 shared spread: own selector per workload" \
++    'select(.kind == "Deployment") | .spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels."app.kubernetes.io/component"' \
++    "main worker-a worker-b" --set-json "$TSC" --set-json "$WAB"
++  expect_render "F2 shared spread: job own selector" \
++    'select(.kind == "Job") | .spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels."app.kubernetes.io/component"' \
++    "job-j" --set-json "$TSC" --set-json 'jobs={"j":{"command":["a"]}}'
++  expect_render "F2 shared spread: cronjob own selector" \
++    'select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels."app.kubernetes.io/component"' \
++    "cronjob-c" --set-json "$TSC" --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"]}}'
++  WLS='workers={"a":{"command":["a"],"topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"tier":"x"}}}]},"b":{"command":["b"]}}'
++  expect_render "F2 workload labelSelector stays on its workload" \
++    'select(.kind == "Deployment") | .spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels | keys | join(",")' \
++    "app.kubernetes.io/component,app.kubernetes.io/instance,app.kubernetes.io/name app.kubernetes.io/component,app.kubernetes.io/instance,app.kubernetes.io/name,tier app.kubernetes.io/component,app.kubernetes.io/instance,app.kubernetes.io/name" \
++    --set-json "$TSC" --set-json "$WLS"
++  expect_render "F2 workload labelSelector: components" \
++    'select(.kind == "Deployment") | .spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels."app.kubernetes.io/component"' \
++    "main worker-a worker-b" --set-json "$TSC" --set-json "$WLS"
+ 
+   # 2.1.0 F-19: PDB floor.
+   expect_render "F-19 PDB minAvailable below replicas" 'select(.kind == "PodDisruptionBudget") | .spec.minAvailable' "1" \

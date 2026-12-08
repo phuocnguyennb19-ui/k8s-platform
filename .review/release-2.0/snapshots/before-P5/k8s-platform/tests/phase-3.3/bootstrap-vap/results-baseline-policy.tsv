@@ -1,0 +1,77 @@
+id	expected(new)	baseline_policy(p=pass,f=fail)	deny_reason_new_policy
+P-KS-cert-manager-cainjector_leaderelection	pass	p1f0	
+P-KS-cert-manager_leaderelection	pass	p1f0	
+P-NSINFRA-Namespace---cert-manager	pass	p1f0	
+P-NSINFRA-Namespace---external-dns	pass	p1f0	
+P-NSINFRA-Namespace---external-secrets	pass	p1f0	
+P-NSINFRA-Namespace---ingress-nginx	pass	p1f0	
+P-NSINFRA-Namespace---monitoring	pass	p1f0	
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-apply	pass	p1f0	
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-plan	pass	p1f0	
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-apply	pass	p1f0	
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-plan	pass	p1f0	
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-apply	pass	p1f0	
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-plan	pass	p1f0	
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-apply	pass	p1f0	
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-plan	pass	p1f0	
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-apply	pass	p1f0	
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-plan	pass	p1f0	
+P-WL-cert-manager-Deployment-cert-manager-cainjector	pass	p1f0	
+P-WL-cert-manager-Deployment-cert-manager	pass	p1f0	
+P-WL-cert-manager-Job-cert-manager-startupapicheck	pass	p1f0	
+P-WL-cert-manager-Deployment-cert-manager-webhook	pass	p1f0	
+P-WL-external-dns-Deployment-external-dns	pass	p1f0	
+P-WL-external-secrets-Deployment-external-secrets-cert-controller	pass	p1f0	
+P-WL-external-secrets-Deployment-external-secrets	pass	p1f0	
+P-WL-external-secrets-Deployment-external-secrets-webhook	pass	p1f0	
+P-WL-ingress-nginx-Job-ingress-nginx-admission-create	pass	p1f0	
+P-WL-ingress-nginx-Job-ingress-nginx-admission-patch	pass	p1f0	
+P-WL-ingress-nginx-Deployment-ingress-nginx-controller	pass	p1f0	
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-grafana	pass	p1f0	
+P-WL-kube-prometheus-stack-Pod-kube-prometheus-stack-grafana-test	pass	p1f0	
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-kube-state-metrics	pass	p1f0	
+P-WL-kube-prometheus-stack-DaemonSet-kube-prometheus-stack-prometheus-node-exporter	pass	p1f0	
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-create	pass	p1f0	
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-patch	pass	p1f0	
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-operator	pass	p1f0	
+N-KS-01	fail	p1f0	
+N-KS-02	fail	p1f0	
+N-KS-03	fail	p1f0	
+N-KS-04	fail	p1f0	
+N-KS-05	fail	p0f1	
+N-KS-06	fail	p0f1	
+N-KS-07	fail	p0f1	
+N-KS-08	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-KS-09	fail	p1f0	
+N-KS-10	fail	p1f0	
+N-KS-11	fail	p0f1	
+N-RB-01	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-RB-02	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-RB-03	fail	p0f1	may only name ServiceAccounts of infra namespaces (Group subjects: namespaces-
+N-RB-04	fail	p0f1	may only name ServiceAccounts of infra namespaces (Group subjects: namespaces-
+N-RB-05	fail	p0f1	may only name ServiceAccounts of infra namespaces (Group subjects: namespaces-
+N-RB-06	fail	p0f1	may only write in namespaces labelled app.kubernetes.io/part-of=k8s-deploy, pl
+N-NS-01	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-02	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-03	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-04	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-05	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-06	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+P-NS-07	pass	p1f0	
+N-NS-08	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-NS-09	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-NS-10	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-NS-11	fail	p1f0	may only write namespaces declared in namespaces/<env>.yaml, labelled pod-secu
+N-WL-01	fail	p1f0	may not run privileged containers, hostPort, or add capabilities other than N
+N-WL-02	fail	p1f0	may not use hostNetwork/hostPID/hostIPC/hostPath outside privileged infra nam
+N-WL-03	fail	p1f0	may not use hostNetwork/hostPID/hostIPC/hostPath outside privileged infra nam
+N-WL-04	fail	p1f0	may not use hostNetwork/hostPID/hostIPC/hostPath outside privileged infra nam
+N-WL-05	fail	p1f0	may not run privileged containers, hostPort, or add capabilities other than N
+N-WL-06	fail	p1f0	may not run privileged containers, hostPort, or add capabilities other than N
+N-WL-07	fail	p1f0	may not run privileged containers, hostPort, or add capabilities other than N
+N-WL-08	fail	p1f0	may not use hostNetwork/hostPID/hostIPC/hostPath outside privileged infra nam
+N-WL-09	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+N-WL-10	fail	p0f1	may only write infra namespaces, its releaseHome, and the reviewed cluster/kub
+P-WL-11	pass	p1f0	
+P-WL-12	pass	p1f0	
+S-ADMIN-01	skip	p0f0	

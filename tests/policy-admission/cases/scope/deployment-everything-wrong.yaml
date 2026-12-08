@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scope-deploy
+  namespace: pa-other
+  annotations:
+    policy-admission.kp/expect: none
+    policy-admission.kp/case: privileged + hostNetwork + nodeName + latest + no resources/probe, namespace without part-of
+spec:
+  selector:
+    matchLabels:
+      app: scope-deploy
+  template:
+    metadata:
+      labels:
+        app: scope-deploy
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: busybox:latest
+          command:
+            - sleep
+            - "3600"
+          securityContext:
+            privileged: true
+      hostNetwork: true
+      nodeName: kp-node

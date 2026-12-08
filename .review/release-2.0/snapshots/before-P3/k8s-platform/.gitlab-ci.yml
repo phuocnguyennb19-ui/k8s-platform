@@ -1,0 +1,163 @@
+# Pipeline of k8s-platform: chart universal-app + Helmfile logic + clusters/<env>/ (config + infra) + scripts + CI template
+# + docs. k8s-deploy only pins a platform tag; its deploy pipeline comes from ci/k8s-deploy.gitlab-ci.yml.
+# The chart was the separate repo helm-charts until 2026-11-13 (DECISIONS D50).
+#
+#   MR / default branch : chart checks (`charts/universal-app/tests/validate.sh` with Helm 3 and Helm 4, then
+#                         `scripts/verify-chart.sh --strict --only kubeconform|version-bump`, shellcheck via verify.sh; --strict makes
+#                         a missing tool a failure) + platform checks (`scripts/verify.sh --strict`, discovery/sops fixtures).
+#   tag universal-app-v<ver> : chart release (ci/templates/chart-release.yml) — checks -> tag == Chart.yaml version ->
+#                         package -> SBOM -> push to the GitLab OCI registry of this project -> cosign sign.
+#   tag v<ver>            : k8s-platform release — checks -> tag == VERSION == PLATFORM_REF of the CI template.
+#   Both tag patterns must be protected. Release procedure and SemVer rules: docs/CHART.md, README.md.
+# CHANGEME-* values are placeholders (docs/PLACEHOLDERS.md).
+
+include:
+  # Chart release to the GitLab OCI registry (decision D2, migrate 2026-11-20; replaces package/publish to ECR).
+  - local: ci/templates/chart-release.yml
+    inputs:
+      needs_checks: [lint:helm3, lint:helm4, kubeconform]
+  # gitleaks on this repository (audit H2). No rendered manifests here: scan:iac/scan:images belong to consumers.
+  - local: ci/templates/security-scan.yml
+    inputs:
+      with_rendered: false
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^(universal-app-)?v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/   # universal-app-v* = chart, v* = platform
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - validate
+  - package
+  - publish
+
+variables:
+  # Tool images pinned by version + multi-arch index digest (resolved 2026-11-11, round 1;
+  # `docker buildx imagetools inspect <image>:<tag>` gives the index digest).
+  HELM3_IMAGE: "alpine/helm:3.22.1@sha256:8191701ad1f82ee3695c87211fcbfe6d7b1bb7df92ac1c8de9ccdb0995a6a2c1"
+  HELM4_IMAGE: "alpine/helm:4.3.1@sha256:e3f8d5c462d75470fbb1fce79ad5c20063657096d1f98c0fcea869e2600e2e5e"
+  KUBECONFORM_IMAGE: "ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f"
+  # Round 2: tag pinned only — digest NOT resolved (no registry access allowed). Add @sha256 before use.
+  SHELLCHECK_IMAGE: "koalaman/shellcheck-alpine:v0.11.0"
+  # Validation targets
+  KUBERNETES_VERSION: "1.30.0"
+  CRDS_CATALOG_REF: "49729e49e8f062933e3716a26540d41b0cd0856c"   # datreeio/CRDs-catalog commit
+  CHART_DIR: "charts/universal-app"
+  # Platform checks (Helm 3 deploy toolchain, decision D44)
+  DEPLOY_IMAGE: "CHANGEME-helmfile-helm3-image@sha256:CHANGEME-digest"
+
+default:
+  interruptible: true
+
+.no-artifacts:
+  dependencies: []
+
+# ---------------------------------------------------------------------------------------------
+# validate
+# ---------------------------------------------------------------------------------------------
+lint:helm3:
+  stage: validate
+  extends: .no-artifacts
+  image:
+    name: $HELM3_IMAGE
+    entrypoint: [""]
+  variables:
+    RENDER_OUT: .verify/chart/rendered   # validate.sh keeps the KUBERNETES_VERSION renders for the kubeconform job
+  before_script:
+    - apk add --no-cache bash >/dev/null   # validate.sh is bash; do not rely on the image shipping it
+  script:
+    # lint + render of the defaults and every example on Kubernetes 1.25/1.30/1.33 + failure cases.
+    - bash charts/universal-app/tests/validate.sh
+  artifacts:
+    paths:
+      - .verify/chart/rendered/
+    expire_in: 1 week
+    when: always
+
+lint:helm4:
+  stage: validate
+  extends: .no-artifacts
+  image:
+    name: $HELM4_IMAGE
+    entrypoint: [""]
+  before_script:
+    - apk add --no-cache bash >/dev/null
+  script:
+    - helm version --template '{{.Version}}' | grep -q '^v4\.'   # the image's helm must be Helm 4
+    - bash charts/universal-app/tests/validate.sh
+
+shellcheck:
+  stage: validate
+  extends: .no-artifacts
+  image:
+    name: $SHELLCHECK_IMAGE
+    entrypoint: [""]
+  needs: []
+  before_script:
+    - apk add --no-cache bash >/dev/null
+  script:
+    - scripts/verify.sh --strict --only shellcheck
+
+kubeconform:
+  stage: validate
+  image:
+    name: $KUBECONFORM_IMAGE
+    entrypoint: [""]
+  needs:
+    - job: lint:helm3
+      artifacts: true
+  variables:
+    VERIFY_NETWORK: "1"          # downloads JSON schemas
+  before_script:
+    - apk add --no-cache bash >/dev/null
+    - ln -sf /kubeconform /usr/local/bin/kubeconform   # image ships the binary at / only
+  script:
+    - scripts/verify-chart.sh --strict --only kubeconform
+
+version-bump:
+  stage: validate
+  extends: .no-artifacts
+  image:
+    name: $HELM3_IMAGE
+    entrypoint: [""]
+  needs: []
+  variables:
+    GIT_DEPTH: "0"
+    VERIFY_NETWORK: "1"          # may fetch the target branch
+    VERIFY_BASE_REF: "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+  before_script:
+    - apk add --no-cache bash git >/dev/null
+  script:
+    - scripts/verify-chart.sh --strict --only version-bump
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# ---------------------------------------------------------------------------------------------
+# platform (helmfile logic, scripts, CI template)
+# ---------------------------------------------------------------------------------------------
+platform:verify:
+  stage: validate
+  extends: .no-artifacts
+  image: { name: $DEPLOY_IMAGE, entrypoint: [""] }
+  needs: []
+  script:
+    # Application data lives in k8s-deploy; here DEPLOY_DIR defaults to the sample tests/fixtures/deploy/ so that
+    # template:<env>/assert:<env> render every environment with the local chart before a tag is cut.
+    # discovery/sops run on copies.
+    - scripts/verify.sh --strict --only config-integrity,toolchain,platform-version,env-schema,template:dev,template:staging,template:prod,assert:dev,assert:staging,assert:prod,discovery,sops:files,sops:encrypt
+
+platform:tag-version:
+  stage: validate
+  extends: .no-artifacts
+  image: { name: $DEPLOY_IMAGE, entrypoint: [""] }
+  needs: []
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]/
+  script:
+    - test "v$(cat VERSION)" = "$CI_COMMIT_TAG"
+    - test "$(yq -r '.variables.PLATFORM_REF' ci/k8s-deploy.gitlab-ci.yml)" = "$CI_COMMIT_TAG"

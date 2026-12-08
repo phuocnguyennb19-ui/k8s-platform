@@ -1,0 +1,77 @@
+# vanilla-full: ports, startup/readiness/liveness probes, resources, env numbers (F1), ConfigMap, Secret, Ingress without
+# class (cluster default IngressClass), PVC without class (default StorageClass), HPA, PDB, NetworkPolicy, zone spread.
+namespaceOverride: kp-test
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.9.2"
+env:
+  BIG_NUMBER: 10485760
+  PIN: 12345678
+  RATIO: 0.25
+  FEATURE_ON: true
+  QUOTED: "1000000"
+deployment:
+  ports:
+    - name: http
+      containerPort: 9898
+  startupProbe:
+    httpGet: {path: /healthz, port: http}
+    failureThreshold: 30
+    periodSeconds: 2
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+  livenessProbe:
+    httpGet: {path: /healthz, port: http}
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  strategy:
+    type: Recreate
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+configMap:
+  enabled: true
+  asEnv: true
+  data:
+    CACHE_BYTES: 2097152
+    MAX_CONN: 100
+    GREETING: hello
+secret:
+  enabled: true
+  asEnv: true
+  stringData:
+    API_PIN: 87654321
+service:
+  enabled: true
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+ingress:
+  enabled: true
+  hosts:
+    - host: vanilla-full.localtest.me
+      paths:
+        - path: /
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 64Mi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 3
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 9898

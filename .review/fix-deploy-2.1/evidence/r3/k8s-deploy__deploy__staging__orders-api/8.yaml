@@ -1,0 +1,18 @@
+# Source: universal-app/templates/extra-objects.yaml
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::CHANGEME-aws-account-id:role/CHANGEME-orders-api-secrets-staging
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    helm.sh/hook-weight: "-12"
+  labels:
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/instance: orders-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: orders-api
+    app.kubernetes.io/part-of: shop
+  name: orders-api-secrets
+  namespace: kp-test

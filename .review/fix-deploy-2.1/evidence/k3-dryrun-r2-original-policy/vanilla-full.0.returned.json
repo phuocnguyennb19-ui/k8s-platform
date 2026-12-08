@@ -1,0 +1,83 @@
+{
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"networking.k8s.io/v1\",\"kind\":\"NetworkPolicy\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/instance\":\"vanilla-full\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"vanilla-full\",\"app.kubernetes.io/version\":\"6.9.2\",\"helm.sh/chart\":\"universal-app-2.1.0\"},\"name\":\"vanilla-full\",\"namespace\":\"kp-test\"},\"spec\":{\"egress\":[{\"ports\":[{\"port\":53,\"protocol\":\"UDP\"},{\"port\":53,\"protocol\":\"TCP\"}],\"to\":[{\"namespaceSelector\":{\"matchLabels\":{\"kubernetes.io/metadata.name\":\"kube-system\"}},\"podSelector\":{\"matchLabels\":{\"k8s-app\":\"kube-dns\"}}}]}],\"ingress\":[{\"from\":[{\"namespaceSelector\":{\"matchLabels\":{\"kubernetes.io/metadata.name\":\"ingress-nginx\"}}}],\"ports\":[{\"port\":9898}]}],\"podSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"vanilla-full\",\"app.kubernetes.io/name\":\"vanilla-full\"}},\"policyTypes\":[\"Ingress\",\"Egress\"]}}\n",
+            "meta.helm.sh/release-name": "vanilla-full",
+            "meta.helm.sh/release-namespace": "kp-test"
+        },
+        "creationTimestamp": "2026-12-01T06:14:37Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/instance": "vanilla-full",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "vanilla-full",
+            "app.kubernetes.io/version": "6.9.2",
+            "helm.sh/chart": "universal-app-2.1.0"
+        },
+        "name": "vanilla-full",
+        "namespace": "kp-test",
+        "resourceVersion": "1333",
+        "uid": "eff8e7c3-ed5c-4277-9072-2cbcddbe7a60"
+    },
+    "spec": {
+        "egress": [
+            {
+                "ports": [
+                    {
+                        "port": 53,
+                        "protocol": "UDP"
+                    },
+                    {
+                        "port": 53,
+                        "protocol": "TCP"
+                    }
+                ],
+                "to": [
+                    {
+                        "namespaceSelector": {
+                            "matchLabels": {
+                                "kubernetes.io/metadata.name": "kube-system"
+                            }
+                        },
+                        "podSelector": {
+                            "matchLabels": {
+                                "k8s-app": "kube-dns"
+                            }
+                        }
+                    }
+                ]
+            }
+        ],
+        "ingress": [
+            {
+                "from": [
+                    {
+                        "namespaceSelector": {
+                            "matchLabels": {
+                                "kubernetes.io/metadata.name": "ingress-nginx"
+                            }
+                        }
+                    }
+                ],
+                "ports": [
+                    {
+                        "port": 9898,
+                        "protocol": "TCP"
+                    }
+                ]
+            }
+        ],
+        "podSelector": {
+            "matchLabels": {
+                "app.kubernetes.io/instance": "vanilla-full",
+                "app.kubernetes.io/name": "vanilla-full"
+            }
+        },
+        "policyTypes": [
+            "Ingress",
+            "Egress"
+        ]
+    }
+}

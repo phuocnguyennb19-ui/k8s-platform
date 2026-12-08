@@ -1,0 +1,4 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: UserInfo
+metadata: {name: infra}
+userInfo: {username: ci-infra, groups: ["kp:k8s-cluster-infra:apply", "system:authenticated"]}

@@ -1,0 +1,53 @@
+# Minimal helmfile for the fix-deploy-2.1 deploy tests (section D). Mirrors the platform flow of k8s-deploy:
+#   - one environment per test cluster, each with a FIXED kubeContext (never the ambient context);
+#   - releases discovered from directories, no hand-written list: release = directory name under ../fixtures/,
+#     namespace = namespaceOverride of its values.yaml, else the directory name;
+#   - helmDefaults as k8s-deploy environments/dev.yaml (wait, waitForJobs, atomic, cleanupOnFail, createNamespace false).
+#   - chart universal-app from the local OCI registry (container registry:2 on 127.0.0.1:5001), version pinned.
+# Deploy one app:  KUBECONFIG=~/.kube/kp-test-kind.yaml helmfile -e kind-130 --kube-context kind-kp-test-130 -l name=<app> sync
+environments:
+  kind-130:
+    kubeContext: kind-kp-test-130
+  kind-latest:
+    kubeContext: kind-kp-test-latest
+  disposable:   # R2: kp-p31-disposable (user-created minikube); use KUBECONFIG=~/.kube/kp-p31-disposable.yaml
+    kubeContext: kp-p31-disposable
+---
+repositories:
+  - name: kp-test-oci
+    url: localhost:5001/charts
+    oci: true
+    plainHttp: true
+
+helmDefaults:
+  wait: true
+  waitForJobs: true
+  atomic: true
+  cleanupOnFail: true
+  timeout: 300
+  createNamespace: false
+  historyMax: 10
+
+releases:
+{{- range $e := readDirEntries "../fixtures" }}
+{{- $vf := printf "../fixtures/%s/values.yaml" $e.Name }}
+{{- if and $e.IsDir (isFile $vf) }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $e.Name) }}{{ fail (printf "fixtures/%s: release name must be DNS-1123" $e.Name) }}{{ end }}
+{{- $v := readFile $vf | fromYaml | default dict }}
+  - name: {{ $e.Name }}
+    namespace: {{ $v.namespaceOverride | default $e.Name }}
+    chart: kp-test-oci/universal-app
+    version: 2.1.0
+    labels:
+      app: {{ $e.Name }}
+    values:
+      - {{ $vf }}
+    {{- /* Rollout test only (D, "đổi giá trị ConfigMap"): KP_CM_PROBE=<text> adds one ConfigMap key, as an edit of
+           values.yaml would. Unset = the fixture as written. */}}
+    {{- with env "KP_CM_PROBE" }}
+      - configMap:
+          data:
+            ROLLOUT_PROBE: {{ . | quote }}
+    {{- end }}
+{{- end }}
+{{- end }}

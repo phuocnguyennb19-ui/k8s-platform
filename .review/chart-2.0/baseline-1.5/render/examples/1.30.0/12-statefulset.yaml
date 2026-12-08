@@ -1,0 +1,167 @@
+---
+# Source: universal-app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 2.4.0
+    helm.sh/chart: universal-app-1.5.0
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: demo
+      app.kubernetes.io/name: demo
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 2.4.0
+    helm.sh/chart: universal-app-1.5.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 2.4.0
+    helm.sh/chart: universal-app-1.5.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/name: demo
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-headless
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: headless
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 2.4.0
+    helm.sh/chart: universal-app-1.5.0
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/name: demo
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: demo
+  namespace: demo
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: demo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/version: 2.4.0
+    helm.sh/chart: universal-app-1.5.0
+spec:
+  replicas: 3
+  serviceName: demo-headless
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  podManagementPolicy: Parallel
+  revisionHistoryLimit: 10
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: demo
+      app.kubernetes.io/name: demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: demo
+        app.kubernetes.io/name: demo
+    spec:
+      serviceAccountName: demo
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: main
+                  app.kubernetes.io/instance: demo
+                  app.kubernetes.io/name: demo
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      containers:
+        - name: app
+          image: "ghcr.io/example/queue:2.4.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi

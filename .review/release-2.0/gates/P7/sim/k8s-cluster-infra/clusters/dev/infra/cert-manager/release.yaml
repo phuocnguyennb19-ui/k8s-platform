@@ -1,0 +1,7 @@
+# cert-manager; bật ServiceMonitor → cần CRD của kube-prometheus-stack.
+# Version pin cứng; kiểm tra tồn tại ngày 2026-11-11. Tương thích K8s 1.30: tự kiểm support matrix trước khi apply.
+chart: oci://quay.io/jetstack/charts/cert-manager
+chartVersion: v1.21.3
+namespace: cert-manager
+needs:
+  - monitoring/kube-prometheus-stack

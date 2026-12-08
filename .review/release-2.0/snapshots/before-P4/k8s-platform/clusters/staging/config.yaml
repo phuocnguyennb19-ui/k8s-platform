@@ -1,0 +1,33 @@
+# Cấu hình cluster `staging` (một env = một cluster = clusters/staging/). KHÔNG phải chart values, không bao giờ vào chart.
+# Thêm môi trường = thêm clusters/<env>/config.yaml + clusters/<env>/infra/ ở đây + thư mục deploy/<env>/ trong k8s-deploy.
+# Key cho phép + kiểu: schemas/environment.yaml (key lạ hoặc sai kiểu → helmfile fail).
+#   appChart.chart/version  chart OCI + version (SemVer, không "latest") cho MỌI app của env; bump = MR riêng (Renovate).
+#   kubeContext/clusterName đích deploy (scripts/ci-helmfile.sh đọc, không override được).
+#   podSecurity, namespaces Pod Security + NetworkPolicy default-deny của namespace app (release namespaces).
+#   domain, awsRegion       dùng bởi clusters/<env>/infra/ (external-dns...).
+# Migrate 2026-11-17: khối environment: của releases/_shared/{common,staging}.yaml → environments/staging.yaml → file này.
+#   enforce "" = chỉ audit/warn. defaultDeny: true chỉ khi mọi app của env bật networkPolicy (không thì bị chặn hết).
+env: staging
+kubeContext: CHANGEME-kube-context-staging
+clusterName: CHANGEME-eks-cluster-staging
+domain: staging.CHANGEME-base-domain
+awsRegion: ap-southeast-1
+kubeVersion: "1.30.0"
+apiVersions:
+  - monitoring.coreos.com/v1
+appChart:
+  chart: oci://CHANGEME-aws-account-id.dkr.ecr.ap-southeast-1.amazonaws.com/helm-charts/universal-app
+  version: 1.0.0
+helmDefaults:
+  wait: true
+  waitForJobs: true
+  atomic: true
+  cleanupOnFail: true
+  timeout: 600
+  createNamespace: false
+  historyMax: 10
+podSecurity:
+  enforce: ""
+  auditWarn: restricted
+namespaces:
+  defaultDeny: false

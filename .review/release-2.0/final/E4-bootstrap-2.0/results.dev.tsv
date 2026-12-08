@@ -1,0 +1,77 @@
+id	user	expected	actual	result	why
+P-KS-cert-manager-cainjector_leaderelection	infra	pass	pass	OK	rendered cert-manager kube-system RoleBinding
+P-KS-cert-manager_leaderelection	infra	pass	pass	OK	rendered cert-manager kube-system RoleBinding
+P-NSINFRA-Namespace---cert-manager	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-Namespace---external-dns	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-Namespace---external-secrets	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-Namespace---ingress-nginx	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-Namespace---monitoring	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-apply	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-cert-manager-kp-deployer-plan	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-apply	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-dns-kp-deployer-plan	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-apply	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-external-secrets-kp-deployer-plan	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-apply	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-ingress-nginx-kp-deployer-plan	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-apply	infra	pass	pass	OK	rendered namespaces-infra object
+P-NSINFRA-RoleBinding-monitoring-kp-deployer-plan	infra	pass	pass	OK	rendered namespaces-infra object
+P-WL-cert-manager-Deployment-cert-manager-cainjector	infra	pass	pass	OK	rendered cert-manager workload
+P-WL-cert-manager-Deployment-cert-manager	infra	pass	pass	OK	rendered cert-manager workload
+P-WL-cert-manager-Job-cert-manager-startupapicheck	infra	pass	pass	OK	rendered cert-manager workload
+P-WL-cert-manager-Deployment-cert-manager-webhook	infra	pass	pass	OK	rendered cert-manager workload
+P-WL-external-dns-Deployment-external-dns	infra	pass	pass	OK	rendered external-dns workload
+P-WL-external-secrets-Deployment-external-secrets-cert-controller	infra	pass	pass	OK	rendered external-secrets workload
+P-WL-external-secrets-Deployment-external-secrets	infra	pass	pass	OK	rendered external-secrets workload
+P-WL-external-secrets-Deployment-external-secrets-webhook	infra	pass	pass	OK	rendered external-secrets workload
+P-WL-ingress-nginx-Job-ingress-nginx-admission-create	infra	pass	pass	OK	rendered ingress-nginx workload
+P-WL-ingress-nginx-Job-ingress-nginx-admission-patch	infra	pass	pass	OK	rendered ingress-nginx workload
+P-WL-ingress-nginx-Deployment-ingress-nginx-controller	infra	pass	pass	OK	rendered ingress-nginx workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-grafana	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Pod-kube-prometheus-stack-grafana-test	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-kube-state-metrics	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-DaemonSet-kube-prometheus-stack-prometheus-node-exporter	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-create	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Job-kube-prometheus-stack-admission-patch	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+P-WL-kube-prometheus-stack-Deployment-kube-prometheus-stack-operator	infra	pass	pass	OK	rendered kube-prometheus-stack workload
+N-KS-01	infra	fail	fail	OK	F-2A-1 exploit: allowlisted name, ClusterRole kp-infra-writer, infra Group
+N-KS-02	infra	fail	fail	OK	roleRef kind ClusterRole instead of Role
+N-KS-03	infra	fail	fail	OK	roleRef another Role name
+N-KS-04	infra	fail	fail	OK	wrong ServiceAccount name
+N-KS-05	infra	fail	fail	OK	ServiceAccount kube-system/default (minikube-rbac target)
+N-KS-06	infra	fail	fail	OK	correct SA plus extra infra Group
+N-KS-07	infra	fail	fail	OK	User subject
+N-KS-08	infra	fail	fail	OK	name not in kubeSystemObjects
+N-KS-09	infra	fail	fail	OK	no subjects
+N-KS-10	infra	fail	fail	OK	SA of the other binding
+N-KS-11	infra	fail	fail	OK	SA without namespace (defaults to kube-system)
+N-RB-01	infra	fail	fail	OK	infra Group binding in unowned namespace default
+N-RB-02	infra	fail	fail	OK	infra Group binding in kube-public
+N-RB-03	infra	fail	fail	OK	other repo Group in infra namespace
+N-RB-04	infra	fail	fail	OK	infra Group to cluster-admin in infra namespace
+N-RB-05	infra	fail	fail	OK	allowlisted CRB naming kube-system/default
+N-RB-06	deploy	fail	fail	OK	deploy Group binding in kube-system
+N-NS-01	infra	fail	fail	OK	undeclared namespace labelled part-of infra
+N-NS-02	infra	fail	fail	OK	declared namespace without enforce label
+N-NS-03	infra	fail	fail	OK	enforce privileged on a baseline namespace
+N-NS-04	infra	fail	fail	OK	audit lowered
+N-NS-05	infra	fail	fail	OK	warn removed
+N-NS-06	infra	fail	fail	OK	enforce-version pinned to old version
+P-NS-07	infra	pass	pass	OK	enforce-version latest
+N-NS-08	infra	fail	fail	OK	owner label removed
+N-NS-09	infra	fail	fail	OK	level differs from declaration (privileged)
+N-NS-10	infra	fail	fail	OK	owner changed to another repo
+N-NS-11	infra	fail	fail	OK	relabel kube-system
+N-WL-01	infra	fail	fail	OK	privileged DaemonSet
+N-WL-02	infra	fail	fail	OK	hostNetwork Deployment
+N-WL-03	infra	fail	fail	OK	hostPath StatefulSet
+N-WL-04	infra	fail	fail	OK	hostPID Job
+N-WL-05	infra	fail	fail	OK	privileged initContainer in CronJob
+N-WL-06	infra	fail	fail	OK	hostPort Pod
+N-WL-07	infra	fail	fail	OK	capability SYS_ADMIN ReplicaSet
+N-WL-08	infra	fail	fail	OK	hostIPC ReplicationController
+N-WL-09	infra	fail	fail	OK	plain Deployment in kube-system
+N-WL-10	infra	fail	fail	OK	privileged Deployment in undeclared namespace
+P-WL-11	infra	pass	pass	OK	NET_BIND_SERVICE allowed
+P-WL-12	infra	pass	pass	OK	monitoring is declared privileged (accepted residual, Control B)
+S-ADMIN-01	admin	skip	skip	OK	admin request not matched by infra policy

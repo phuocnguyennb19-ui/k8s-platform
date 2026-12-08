@@ -1,0 +1,13 @@
+# K2: namespace ingress-nginx with the exact labels/annotation release namespaces-infra (k8s-cluster-infra) renders for dev
+# (namespaces/dev.yaml infraNamespaces.ingress-nginx: baseline). Cleanup: kubectl delete namespace ingress-nginx.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress-nginx
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: k8s-cluster-infra
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted

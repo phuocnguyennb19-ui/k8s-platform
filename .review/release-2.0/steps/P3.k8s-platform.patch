@@ -1,0 +1,168 @@
+diff -ruN a/scripts/e2e.sh b/scripts/e2e.sh
+--- a/scripts/e2e.sh
++++ b/scripts/e2e.sh
+@@ -6,10 +6,12 @@
+ # Data: DEPLOY_DIR, else ../k8s-deploy/deploy next to this repo, else the sample tests/fixtures/deploy/.
+ # Writes <workspace>/.tmp/e2e/report.md.
+ #
+-# Usage: scripts/e2e.sh [--offline-only] [--only id[,id...]] [--tool kind|k3d] [-h]
++# Usage: scripts/e2e.sh [--offline-only] [--only id[,id...]] [--envs env[,env...]] [--tool kind|k3d] [-h]
+ #   ids: render a b c d e f g h i j k l   (default: all, always run in this order)
+ #   --offline-only  no cluster, no network: render dev/staging/prod with the e2e overlay, g, h,
+ #                   the render half of k (client-side checks) and of l; cluster scenarios -> SKIP
++#   --envs          environments the render, g, h and k scenarios cover (default dev,staging,prod); dev,staging keeps a
++#                   run away from prod
+ #   --tool          kind (default when installed) or k3d
+ #
+ # Exit: 0 = no FAIL · 1 = at least one FAIL · 2 = usage error · 3 = prerequisites missing (nothing done)
+@@ -18,7 +20,13 @@
+ #   HELM4_BIN             path to a Helm 4 binary for scenario l (unset -> SKIP)
+ #   E2E_KIND_NODE_IMAGE   default kindest/node:v1.30.13 (cluster = EKS 1.30 of the project)
+ #   E2E_K3S_IMAGE         default rancher/k3s:v1.30.14-k3s1
++#   E2E_SRC_CHART         source of the chart copies (default charts/universal-app of this repo), e.g. a 1.x chart to
++#                         test the rollback path
+ #
++# universal-app >= 2.0.0 (D64): the namespaces release of the 4.x layout carries Namespaces through extraObjects and needs
++# platform.extraObjects.mode=infrastructure. helmfile.yaml.gotmpl of this repo is frozen (rollback layout), so the copies
++# made here get the version gate of the platform repos' patch 01 (enable_carrier_mode): on for a 2.x chart, off for 1.x.
++#
+ # Safety: never touches ~/.kube. KUBECONFIG=<workspace>/.tmp/kubeconfig; guard_context runs before every
+ # cluster call (kubectl/helm/helmfile) and every call passes --context/--kube-context explicitly.
+ # Only a cluster named tmp-uapp-<suffix> created by this run is used, and a trap deletes it on
+@@ -47,7 +55,8 @@
+ CHARTS="${E2E_DIR}/charts"
+ CHART_V100="${CHARTS}/1.0.0/universal-app"
+ CHART_V110="${CHARTS}/1.1.0/universal-app"
+-SRC_CHART="${REPO_ROOT}/charts/universal-app"
++SRC_CHART="$(cd "${E2E_SRC_CHART:-${REPO_ROOT}/charts/universal-app}" && pwd)"
++E2E_ENVS=(dev staging prod)
+ RENDER_DIR="${E2E_DIR}/rendered"
+ LOG_DIR="${E2E_DIR}/logs"
+ REPORT="${E2E_DIR}/report.md"
+@@ -291,12 +300,43 @@
+   yq -r '.chartVersion' "${VALUES_SRC}/clusters/dev/infra/$1/release.yaml"
+ }
+ 
++# The version gate of the platform repos' patch 01 (D64), inserted into a COPY of the frozen 4.x helmfile: the namespaces
++# release gets platform.extraObjects.mode=infrastructure when the chart is 2.x (local chart: its schema declares the key;
++# pinned chart: version >= 2.0.0), nothing with a 1.x chart. Fails when an anchor is missing (helmfile changed).
++enable_carrier_mode() { # copy-dir
++  local f="$1/helmfile.yaml.gotmpl" tmp="$1/helmfile.yaml.gotmpl.e2e"
++  grep -q 'E2E_OVERLAY_DIR adds <dir>/common.yaml' "${f}" || { printf 'error: carrier-mode anchor 1 missing in %s\n' "${f}" >&2; return 1; }
++  # shellcheck disable=SC2016 # template text, not shell expansions
++  [[ "$(grep -c '^          {{- toYaml $objects | nindent 10 }}$' "${f}")" == 1 ]] || { printf 'error: carrier-mode anchor 2 missing in %s\n' "${f}" >&2; return 1; }
++  # shellcheck disable=SC2016 # template text, not shell expansions
++  awk '
++    /E2E_OVERLAY_DIR adds <dir>\/common.yaml/ && !g {
++      print "{{- /* scripts/e2e.sh (copy only): version gate of patch 01 (D64). */}}"
++      print "{{- $e2eCarrier := false }}{{- $e2eChartDir := \"\" }}"
++      print "{{- if env \"APP_CHART\" }}{{ $e2eChartDir = env \"APP_CHART\" }}{{ else if or (hasPrefix \".\" $acChart) (hasPrefix \"/\" $acChart) }}{{ $e2eChartDir = $acChart }}{{ end }}"
++      print "{{- if $e2eChartDir }}"
++      print "  {{- $e2eSchema := readFile (printf \"%s/values.schema.json\" $e2eChartDir) | fromJson }}"
++      print "  {{- $e2eCarrier = hasKey (dig \"properties\" \"platform\" \"properties\" dict $e2eSchema) \"extraObjects\" }}"
++      print "{{- else if $acVersion }}"
++      print "  {{- $e2eCarrier = ge (semver $acVersion).Major 2 }}"
++      print "{{- end }}"
++      g = 1
++    }
++    { print }
++    /^          \{\{- toYaml \$objects \| nindent 10 \}\}$/ {
++      print "      {{- if $e2eCarrier }}"
++      print "      - {\"platform\": {\"extraObjects\": {\"mode\": \"infrastructure\"}}}"
++      print "      {{- end }}"
++    }' "${f}" >"${tmp}" && mv "${tmp}" "${f}"
++}
++
+ prepare_copy() {
+   rm -rf "${E2E_DIR}"
+   mkdir -p "${E2E_DIR}" "${RENDER_DIR}" "${LOG_DIR}"
+   : >"${DETAILS}"
+   rsync -a --exclude '.verify/' --exclude 'rendered/' --exclude '*.dec' --exclude '*.dec.yaml' \
+     "${REPO_ROOT}/" "${COPY}/"
++  enable_carrier_mode "${COPY}"
+   rsync -a --exclude '.verify/' --exclude '*.dec' --exclude '*.dec.yaml' "${DEPLOY_SRC}/" "${COPY}/deploy/"
+   mkdir -p "${CHARTS}/1.0.0" "${CHARTS}/1.1.0"
+   rsync -a "${SRC_CHART}/" "${CHART_V100}/"
+@@ -457,7 +497,7 @@
+ 
+ scenario_render() {
+   local env out n imgs bad insecure ph
+-  for env in dev staging prod; do
++  for env in "${E2E_ENVS[@]}"; do
+     out="${RENDER_DIR}/${env}.yaml"
+     if ! render_env "${env}"; then
+       result "render:${env}" FAIL "helmfile template failed — see $(rel "${SCN_LOG}")"
+@@ -493,6 +533,15 @@
+       fi
+       result "render:${env}" PASS "${n} docs -> $(rel "${out}"); images: $(printf '%s' "${imgs}" | tr '\n' ' '); all containers non-root + readOnlyRootFilesystem; ${extra}"
+     fi
++    # The namespaces release (not in SEL_LOCAL) carries Namespaces through extraObjects: with a 2.x chart it renders only in
++    # the infrastructure mode set by enable_carrier_mode (D64), with a 1.x chart without it.
++    local nsout="${RENDER_DIR}/${env}-namespaces.yaml" nsn
++    if hf "${COPY}" "${env}" - local -l app=namespaces template --skip-deps --skip-refresh >"${nsout}" 2>>"${SCN_LOG}"; then
++      nsn="$(yq ea -r 'select(.kind == "Namespace") | .metadata.name' "${nsout}" | grep -cv '^---$' || true)"
++      result "render:namespaces:${env}" PASS "${nsn} Namespace(s) via extraObjects, chart $(yq -r '.version' "${SRC_CHART}/Chart.yaml") (infrastructure mode set by the copy's version gate when 2.x)"
++    else
++      result "render:namespaces:${env}" FAIL "namespaces release failed to render — see $(rel "${SCN_LOG}")"
++    fi
+   done
+ }
+ 
+@@ -729,7 +778,7 @@
+   orig="$(yq -r '.version' "${SRC_CHART}/Chart.yaml")"
+   [[ "$(yq -r '.version' "${CHART_V110}/Chart.yaml")" == "1.1.0" ]] || problems="${problems} 1.1.0 copy not bumped;"
+   [[ "$(yq -r '.version' "${CHART_V100}/Chart.yaml")" == "1.0.0" ]] || problems="${problems} 1.0.0 copy not pinned;"
+-  for env in dev staging prod; do
++  for env in "${E2E_ENVS[@]}"; do
+     # charts/1.0.0 and charts/1.1.0 are copies of the source chart with only Chart.yaml version changed.
+     ver="1.0.0"
+     want="1.0.0"
+@@ -765,6 +814,7 @@
+   mkdir -p "${E2E_DIR}/h"
+   note_cmd "rsync -a k8s-platform/ $(rel "${H_COPY}")/ && rsync -a <DEPLOY_DIR>/ $(rel "${H_COPY}")/deploy/"
+   rsync -a --exclude '.verify/' --exclude 'rendered/' "${REPO_ROOT}/" "${H_COPY}/"
++  enable_carrier_mode "${H_COPY}"
+   rsync -a --exclude '.verify/' "${DEPLOY_SRC}/" "${H_COPY}/deploy/"
+   local sum0 sum1 env before problems="" evidence=""
+   sum0="$(shasum -a 256 "${H_COPY}/helmfile.yaml.gotmpl" | awk '{print $1}')"
+@@ -774,7 +824,7 @@
+   note_cmd "add deploy/{dev,staging,prod}/e2e-hello/ and deploy/dev/e2e-sts/   (in the h copy; no helmfile edit)"
+   rsync -a "${H_COPY}/${H_APPS}/" "${H_COPY}/deploy/"
+   rsync -a "${H_COPY}/${E2E_APPS}/dev/e2e-sts" "${H_COPY}/deploy/dev/"
+-  for env in dev staging prod; do
++  for env in "${E2E_ENVS[@]}"; do
+     local f="${E2E_DIR}/h-after-${env}.json" names
+     if ! hf "${H_COPY}" "${env}" - local -l "${SEL_LOCAL}" list --output json >"${f}" 2>>"${SCN_LOG}"; then
+       problems="${problems} ${env}: list failed;"
+@@ -799,7 +849,7 @@
+   sum1="$(shasum -a 256 "${H_COPY}/helmfile.yaml.gotmpl" | awk '{print $1}')"
+   [[ "${sum0}" == "${sum1}" ]] || problems="${problems} helmfile.yaml.gotmpl changed;"
+   if [[ -z "${problems}" ]]; then
+-    result h:auto-discovery PASS "new dirs deploy/<env>/e2e-hello -> release in dev/staging/prod (renders: ${kinds}); dev-only e2e-sts + debug-tools absent from staging/prod; helmfile.yaml.gotmpl sha256 unchanged (${sum0:0:12}..);${evidence}"
++    result h:auto-discovery PASS "new dirs deploy/<env>/e2e-hello -> release in ${E2E_ENVS[*]} (renders: ${kinds}); dev-only e2e-sts + debug-tools absent from the other envs; helmfile.yaml.gotmpl sha256 unchanged (${sum0:0:12}..);${evidence}"
+   else
+     result h:auto-discovery FAIL "${problems}${evidence}"
+   fi
+@@ -888,6 +938,7 @@
+ scenario_k() {
+   local env list pairs ns name f bad kinds docs rejected accepted
+   for env in staging prod; do
++    [[ " ${E2E_ENVS[*]} " == *" ${env} "* ]] || continue
+     local ov="${OV_DRYRUN}" dir="${RENDER_DIR}/k-${env}"
+     list="${E2E_DIR}/k-list-${env}.json"
+     mkdir -p "${dir}"
+@@ -1056,6 +1107,14 @@
+       --tool)
+         [[ $# -ge 2 ]] || usage 2
+         TOOL="$2"
++        shift
++        ;;
++      --envs)
++        [[ $# -ge 2 ]] || usage 2
++        read -r -a E2E_ENVS <<<"$(printf '%s' "$2" | tr ',' ' ')"
++        for id in "${E2E_ENVS[@]}"; do
++          [[ " dev staging prod " == *" ${id} "* ]] || { printf 'error: unknown env %s (dev, staging, prod)\n' "${id}" >&2; exit 2; }
++        done
+         shift
+         ;;
+       -h | --help) usage 0 ;;

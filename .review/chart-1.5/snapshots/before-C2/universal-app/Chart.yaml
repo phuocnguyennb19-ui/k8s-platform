@@ -1,0 +1,17 @@
+apiVersion: v2
+name: universal-app
+description: >-
+  Universal application chart: one chart deploys any in-house application
+  (Deployment, workers, CronJobs, Jobs) on any CNCF-conformant Kubernetes
+  cluster with Helm, Helmfile, Argo CD or Flux. All customization comes from values.
+type: application
+version: 1.4.1
+kubeVersion: ">=1.25.0-0"
+keywords:
+  - application
+  - deployment
+  - worker
+  - cronjob
+  - job
+maintainers:
+  - name: platform-team

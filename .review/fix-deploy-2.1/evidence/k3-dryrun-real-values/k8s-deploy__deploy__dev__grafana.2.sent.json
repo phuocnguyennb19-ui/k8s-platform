@@ -1,0 +1,20 @@
+{
+ "apiVersion": "v1",
+ "kind": "ConfigMap",
+ "metadata": {
+  "name": "grafana",
+  "namespace": "kp-test",
+  "labels": {
+   "app.kubernetes.io/instance": "grafana",
+   "app.kubernetes.io/managed-by": "Helm",
+   "app.kubernetes.io/name": "grafana",
+   "app.kubernetes.io/part-of": "observability",
+   "app.kubernetes.io/version": "12.0.0",
+   "environment": "dev",
+   "helm.sh/chart": "universal-app-2.1.0"
+  }
+ },
+ "data": {
+  "datasources.yaml": "apiVersion: 1\ndatasources:\n  - name: Prometheus\n    type: prometheus\n    uid: prometheus\n    access: proxy\n    url: http://kube-prometheus-stack-prometheus.monitoring.svc:9090\n    isDefault: true\n    editable: false\n"
+ }
+}

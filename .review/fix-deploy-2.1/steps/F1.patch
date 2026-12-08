@@ -1,0 +1,106 @@
+diff -ruN universal-app/templates/_helpers.tpl ../snapshots/F1/universal-app/templates/_helpers.tpl
+--- universal-app/templates/_helpers.tpl	2026-11-30 13:23:31
++++ universal-app/templates/_helpers.tpl	2026-12-01 10:39:13
+@@ -98,6 +98,31 @@
+ {{- if $out }}{{ toYaml $out }}{{ end -}}
+ {{- end -}}
+ 
++{{/* dict: v (value), where (value path, for errors). The text of a plain value (env, configMap.data, secret.stringData),
++     so authors need not quote numbers or booleans. Helm reads numbers from values files as float64, and toString prints
++     those from 1e6 upwards in exponent form (10485760 -> "1.048576e+07"); toJson prints them in full. A float64 cannot
++     carry an integer beyond 2^53 exactly and the value is already rounded when the chart sees it, so those fail, as do
++     numbers JSON still prints in exponent form (below 1e-6). */}}
++{{- define "universal-app.str" -}}
++{{- $v := .v -}}
++{{- if kindIs "string" $v -}}
++{{- $v -}}
++{{- else if kindIs "bool" $v -}}
++{{- toString $v -}}
++{{- else if kindIs "float64" $v -}}
++{{- if or (ge $v 9007199254740992.0) (le $v -9007199254740992.0) -}}
++{{- fail (printf "universal-app: %s is the number %v, larger than a values file can carry exactly (2^53); quote it so it stays a string" .where $v) -}}
++{{- end -}}
++{{- $s := toJson $v -}}
++{{- if regexMatch "[eE]" $s }}{{ fail (printf "universal-app: %s is the number %s, which has no plain decimal form; quote it so it stays a string" .where $s) }}{{ end -}}
++{{- $s -}}
++{{- else if or (kindIs "int" $v) (kindIs "int64" $v) (kindIs "uint64" $v) (kindIs "int32" $v) -}}
++{{- toString $v -}}
++{{- else -}}
++{{- fail (printf "universal-app: %s must be a string, number or boolean (got %s)" .where (kindOf $v)) -}}
++{{- end -}}
++{{- end -}}
++
+ {{/* dict: root, api, what. Fails when the target cluster does not serve the API. Used for CRD-backed APIs only: the
+      built-in APIs the chart renders (apps/v1, batch/v1, autoscaling/v2, policy/v1, networking.k8s.io/v1) are GA on every
+      Kubernetes the chart supports (kubeVersion >= 1.30). */}}
+@@ -385,7 +410,7 @@
+           {{- if kindIs "map" $value }}
+           {{- toYaml $value | nindent 10 }}
+           {{- else }}
+-          value: {{ toString $value | quote }}
++          value: {{ include "universal-app.str" (dict "v" $value "where" (printf "env.%s" $name)) | quote }}
+           {{- end }}
+         {{- end }}
+         {{- with $extraEnv }}
+diff -ruN universal-app/templates/configmap.yaml ../snapshots/F1/universal-app/templates/configmap.yaml
+--- universal-app/templates/configmap.yaml	2026-11-16 14:40:47
++++ universal-app/templates/configmap.yaml	2026-12-01 10:39:27
+@@ -1,7 +1,7 @@
+ {{- $cm := .Values.configMap }}
+ {{- if $cm.enabled }}
+ {{- $data := dict }}
+-{{- range $k, $v := $cm.data }}{{ $_ := set $data $k (toString $v) }}{{ end }}
++{{- range $k, $v := $cm.data }}{{ $_ := set $data $k (include "universal-app.str" (dict "v" $v "where" (printf "configMap.data.%s" $k))) }}{{ end }}
+ apiVersion: v1
+ kind: ConfigMap
+ metadata:
+diff -ruN universal-app/templates/secret.yaml ../snapshots/F1/universal-app/templates/secret.yaml
+--- universal-app/templates/secret.yaml	2026-11-16 14:40:47
++++ universal-app/templates/secret.yaml	2026-12-01 10:39:27
+@@ -1,7 +1,10 @@
+ {{- $s := .Values.secret }}
+ {{- if $s.enabled }}
+ {{- $stringData := dict }}
+-{{- range $k, $v := $s.stringData }}{{ $_ := set $stringData $k (toString $v) }}{{ end }}
++{{- range $k, $v := $s.stringData }}{{ $_ := set $stringData $k (include "universal-app.str" (dict "v" $v "where" (printf "secret.stringData.%s" $k))) }}{{ end }}
++{{- /* data holds base64 text as Kubernetes defines it and is passed through unchanged; a plain value (a number, a
++       boolean, text) belongs in stringData, which the chart turns into a string and the API server encodes. */}}
++{{- range $k, $v := $s.data }}{{ if not (kindIs "string" $v) }}{{ fail (printf "universal-app: secret.data.%s is a %s, but secret.data holds base64 text; put the plain value in secret.stringData.%s instead" $k (kindOf $v) $k) }}{{ end }}{{ end }}
+ apiVersion: v1
+ kind: Secret
+ metadata:
+diff -ruN universal-app/tests/validate.sh ../snapshots/F1/universal-app/tests/validate.sh
+--- universal-app/tests/validate.sh	2026-11-30 13:23:43
++++ universal-app/tests/validate.sh	2026-12-01 10:42:47
+@@ -112,6 +112,10 @@
+ # Typos in security, probe and resource fields would otherwise be dropped by the API server with only a warning.
+ expect_fail "schema: securityContext typo"  "readOnlyRootFileSystem"          --set securityContext.readOnlyRootFileSystem=true
+ expect_fail "schema: podSecurityContext typo" "runAsNonroot"                  --set podSecurityContext.runAsNonroot=true
++# 2.1.0 F1 (fix-deploy-2.1): numbers a values file cannot carry exactly, and plain values in secret.data.
++expect_fail "F1 env integer beyond 2^53"    "larger than a values file can carry exactly" --set-json 'env={"A":12345678901234567890}'
++expect_fail "F1 configMap tiny number"      "has no plain decimal form"       --set configMap.enabled=true --set-json 'configMap.data={"A":0.0000001}'
++expect_fail "F1 secret.data number"         "put the plain value in secret.stringData.X" --skip-schema-validation --set secret.enabled=true --set-json 'secret.data={"X":123}'
+ expect_fail "schema: probe typo"            "intialDelaySeconds"              --set deployment.livenessProbe.intialDelaySeconds=5
+ expect_fail "schema: resources typo"        "request"                         --set deployment.resources.request.cpu=1
+ expect_fail "schema: lifecycle typo"        "preStopp"                        --set 'workers.w.lifecycle.preStopp.sleep.seconds=1'
+@@ -558,6 +562,20 @@
+     --set service.enabled=true --set ingress.enabled=true --set-json 'ingress.hosts=[{"host":"a.example.com"}]' --set-json 'ingress.tls=[{"hosts":["*.example.com"],"secretName":"w"}]'
+   expect_render "F-20 no tls: plain host allowed" 'select(.kind == "Ingress") | .spec.rules[0].host' "a.example.com" \
+     --set service.enabled=true --set ingress.enabled=true --set-json 'ingress.hosts=[{"host":"a.example.com"}]'
++
++  # 2.1.0 F1 (fix-deploy-2.1): plain values become strings without exponent form. --set-json numbers are float64,
++  # like numbers read from a values file (--set gives int64 and hid the defect).
++  expect_render "F1 env numbers and booleans" 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | .value' \
++    "10485760 false 0.25 1234567.5 123456789012 8080 1000000 -2500000 1e6 true" \
++    --set-json 'env={"BIG":10485760,"BOOL":false,"FLOAT":0.25,"MILLION":1000000,"HUGE":123456789012,"INT":8080,"FRAC":1234567.5,"NEG":-2500000,"QUOTED":"1e6","YES":true}'
++  expect_render "F1 env empty and --set int" 'select(.kind == "Deployment") | [.spec.template.spec.containers[0].env[] | .value] | join("|")' "1000000|" \
++    --set env.A=1000000 --set-json 'env.B=""'
++  expect_render "F1 configMap data numbers" 'select(.kind == "ConfigMap") | .data | [.BIG, .BOOL, .FLOAT, .Q] | join(",")' "10485760,true,0.5,007" \
++    --set configMap.enabled=true --set-json 'configMap.data={"BIG":10485760,"BOOL":true,"FLOAT":0.5,"Q":"007"}'
++  expect_render "F1 secret stringData numbers" 'select(.kind == "Secret") | .stringData | [.PIN, .ON, .E] | join(",")' "12345678,true," \
++    --set secret.enabled=true --set-json 'secret.stringData={"PIN":12345678,"ON":true,"E":""}'
++  expect_render "F1 worker env number" 'select(.kind == "Deployment" and .metadata.name == "demo-w") | .spec.template.spec.containers[0].env[0].value' "2000000" \
++    --set-json 'workers={"w":{"command":["a"],"env":{"N":2000000}}}'
+ 
+   # 2.1.0 F-19: PDB floor.
+   expect_render "F-19 PDB minAvailable below replicas" 'select(.kind == "PodDisruptionBudget") | .spec.minAvailable' "1" \

@@ -1,0 +1,139 @@
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: payments-api
+  namespace: payments
+  labels:
+    app.kubernetes.io/instance: payments-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: payments-api
+    app.kubernetes.io/version: 3.1.0
+    helm.sh/chart: universal-app-2.1.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api
+  namespace: payments
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: payments-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: payments-api
+    app.kubernetes.io/version: 3.1.0
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: payments-api
+    app.kubernetes.io/name: payments-api
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: payments
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: payments-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: payments-api
+    app.kubernetes.io/version: 3.1.0
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: payments-api
+      app.kubernetes.io/name: payments-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: payments-api
+        app.kubernetes.io/name: payments-api
+    spec:
+      serviceAccountName: payments-api
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: "team-payments/payments-api:3.1.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+          env:
+            - name: "ORDERS_API_URL"
+              value: "http://orders-api.orders.svc.cluster.local"
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 200m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+---
+# Source: universal-app/templates/servicemonitor.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: payments-api
+  namespace: payments
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: payments-api
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: payments-api
+    app.kubernetes.io/version: 3.1.0
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: payments-api
+      app.kubernetes.io/name: payments-api
+  namespaceSelector:
+    matchNames:
+      - payments
+  endpoints:
+    - path: /metrics
+      port: http

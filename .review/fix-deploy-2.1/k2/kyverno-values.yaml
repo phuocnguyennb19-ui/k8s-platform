@@ -1,0 +1,6 @@
+# K2: Kyverno 1.20.0 (official chart kyverno/kyverno 3.10.0; k8s-cluster-infra installs no Kyverno). Chart defaults except:
+# PolicyException enabled and restricted to namespace kyverno (k2/policy-exception-scope.yaml lives there).
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno

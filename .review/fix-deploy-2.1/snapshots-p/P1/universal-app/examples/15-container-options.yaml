@@ -1,0 +1,24 @@
+# Container and Service options that pass straight through: working directory, a Block-mode PVC attached as a raw
+# device, and Service session affinity / not-ready endpoints. Job fields that need a newer Kubernetes
+# (podReplacementPolicy, backoffLimitPerIndex, successPolicy) are checked by tests/validate.sh, not here.
+deployment:
+  workingDir: /srv/app
+  strategy:
+    type: Recreate          # single ReadWriteOnce claim: never run two pods at once
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {memory: 32Mi}
+  readinessProbe:
+    httpGet: {path: /ready, port: http}
+service:
+  enabled: true
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 600
+  publishNotReadyAddresses: true
+persistence:
+  enabled: true
+  volumeMode: Block
+  mountPath: /dev/xvdb
+  size: 2Gi

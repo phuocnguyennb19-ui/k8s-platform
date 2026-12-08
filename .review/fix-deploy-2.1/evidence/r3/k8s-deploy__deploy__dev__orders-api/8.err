@@ -1,0 +1,2 @@
+error: resource mapping not found for name: "orders-api-db" namespace: "kp-test" from "evidence/r3/k8s-deploy__deploy__dev__orders-api/8.yaml": no matches for kind "ExternalSecret" in version "external-secrets.io/v1"
+ensure CRDs are installed first

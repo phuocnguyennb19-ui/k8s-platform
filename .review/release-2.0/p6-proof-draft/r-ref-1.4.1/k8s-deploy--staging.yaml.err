@@ -1,0 +1,2 @@
+Templating release=namespaces-apps, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app
+Templating release=orders-api, chart=/Users/dylansmartbit.one/Dylan/kubernetes/k8s-platform/.review/chart-1.5/backup-1.4.1/universal-app

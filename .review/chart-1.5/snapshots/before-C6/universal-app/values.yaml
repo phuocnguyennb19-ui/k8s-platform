@@ -1,0 +1,548 @@
+# =============================================================================
+# universal-app - default values
+#
+# One chart for every application, cluster and deployment tool. The chart
+# hardcodes nothing platform-, environment- or tool-specific: ingress class,
+# StorageClass, cloud annotations (IRSA, load balancer), domains and secrets
+# all come from these values.
+#
+# Defaults render one Deployment and its ServiceAccount. Every other resource
+# is off until its `enabled` flag is set.
+#
+# Inheritance: deployment, workers.*, cronJobs.* and jobs.* all read the shared
+# pod keys below. A workload's own key wins for objects and scalars
+# (image fields, nodeSelector, affinity, tolerations, topologySpreadConstraints,
+# priorityClassName); lists (envFrom, extraEnv, volumes, volumeMounts,
+# initContainers) are appended. `env`, `podSecurityContext` and `securityContext`
+# are overlaid key by key: each key the workload sets replaces the shared key
+# whole (`false` and `0` included), the other shared keys stay; an `env` key set
+# to null in a workload drops the shared variable.
+# A workload that sets its own `image.tag` or `image.repository` (and no
+# `image.digest`) does not inherit the shared `image.digest`.
+# Shared `extraInitContainers` / `extraContainers` reach every workload unless it
+# sets `inheritExtraContainers: false`.
+# =============================================================================
+
+global:
+  # -- Registry prefixed to every image whose `registry` is empty (e.g. a pull-through mirror).
+  imageRegistry: ""
+  # -- Pull secrets added to every pod, e.g. `[{name: regcred}]`.
+  imagePullSecrets: []
+
+# Values the platform supplies per environment, not per application.
+platform: {}
+#  # -- Salt mixed into the `checksum/secret` pod annotation (at least 16 characters, no default). Without it the
+#  # annotation is an unsalted sha256 of the `secret` block, which anyone allowed to read pods can test guesses against.
+#  # Never rendered into any object. Keep it in an encrypted per-environment file (SOPS); setting or changing it rolls
+#  # every pod that uses the chart Secret once.
+#  checksumSalt: ""
+
+# -- Overrides `app.kubernetes.io/name` (default: release name). Changing it on a live release changes the selector: delete and recreate the workloads.
+nameOverride: ""
+# -- Base name of every resource (default: release name).
+fullnameOverride: ""
+# -- Namespace of every resource (default: the release namespace, `-n`).
+namespaceOverride: ""
+# -- Labels added to every resource and pod. Cannot override selector labels.
+commonLabels: {}
+# -- Annotations added to every resource (pods: use `podAnnotations`).
+commonAnnotations: {}
+
+# =============================================================================
+# Shared pod settings (all workloads)
+# =============================================================================
+image:
+  # -- Registry (empty: `global.imageRegistry`, then none).
+  registry: ""
+  # -- Repository. The default is a placeholder so the chart lints and installs with no values; every app sets its own.
+  repository: registry.k8s.io/pause
+  # -- Tag (quote it). Required unless `digest` is set. Never `latest` in production.
+  tag: "3.10"
+  # -- `sha256:...`. When set the image is pulled by digest (immutable).
+  digest: ""
+  # -- IfNotPresent | Always | Never.
+  pullPolicy: IfNotPresent
+
+# -- Pull secrets for every pod, e.g. `[{name: regcred}]` (merged with `global.imagePullSecrets`).
+imagePullSecrets: []
+
+# -- Pod securityContext. Defaults meet Pod Security Standard `restricted`.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Main container securityContext. Read-only root filesystem: mount an emptyDir for /tmp if the app writes there.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# -- Environment variables as a map: `KEY: value` or `KEY: {valueFrom: {...}}`. Rendered sorted by name.
+env: {}
+# -- Extra environment variables as a raw Kubernetes list, appended after `env`.
+extraEnv: []
+# -- `envFrom` sources, e.g. `[{secretRef: {name: app-db}}]`.
+envFrom: []
+# -- Extra `envFrom` sources, appended after `envFrom`.
+extraEnvFrom: []
+# -- Pod volumes (raw). `hostPath` volumes fail the render, here and in every other volume list.
+volumes: []
+# -- Main container volumeMounts (raw).
+volumeMounts: []
+# -- Extra pod volumes, appended after `volumes`.
+extraVolumes: []
+# -- Extra main container volumeMounts, appended after `volumeMounts`.
+extraVolumeMounts: []
+# -- Init containers added to every pod: deployment, workers, Jobs and CronJobs (before the workload's own
+# `initContainers`). A workload opts out with `inheritExtraContainers: false`.
+# Init containers and sidecars without a `securityContext` inherit the main container's.
+extraInitContainers: []
+# -- Containers added to every long-running pod (deployment, workers). Not added to Jobs/CronJobs: a sidecar would keep
+# the Job from completing. A workload opts out with `inheritExtraContainers: false`.
+extraContainers: []
+# -- Pod annotations for every pod.
+podAnnotations: {}
+# -- Pod labels for every pod. Cannot override selector labels.
+podLabels: {}
+# -- nodeSelector for every pod.
+nodeSelector: {}
+# -- affinity for every pod.
+affinity: {}
+# Anti-affinity between replicas of the same Deployment or worker (Jobs/CronJobs are skipped).
+# Ignored for a workload whose affinity already sets `podAntiAffinity`.
+podAntiAffinityPreset:
+  # -- "" (off) | soft (prefer different nodes) | hard (require different nodes; pods stay Pending without enough nodes).
+  type: ""
+  # -- Topology key, e.g. `topology.kubernetes.io/zone` to spread across zones.
+  topologyKey: kubernetes.io/hostname
+  # -- Weight for `soft` (1-100).
+  weight: 100
+# -- tolerations for every pod.
+tolerations: []
+# -- topologySpreadConstraints for every pod. An item without `labelSelector` gets the workload's selector.
+topologySpreadConstraints: []
+# -- PriorityClass for every pod.
+priorityClassName: ""
+# -- Pod spec fields the chart does not model, added to every pod. Allowlist: dnsConfig, dnsPolicy, enableServiceLinks,
+# hostAliases, readinessGates, setHostnameAsFQDN, e.g. `{dnsConfig: {...}, hostAliases: [...]}`. A workload's own
+# `extraPodSpec` is merged over this one. Any other field fails the render: a field the chart renders (containers,
+# volumes, securityContext, affinity...) names its own value; fields that change node placement, host access, identity
+# or the runtime (nodeName, schedulerName, hostNetwork/PID/IPC, hostUsers, serviceAccount, runtimeClassName,
+# shareProcessNamespace, ephemeralContainers...) are not exposed.
+extraPodSpec: {}
+
+# =============================================================================
+# Main Deployment
+# =============================================================================
+deployment:
+  # -- Render the main workload (`<fullname>`). `service` selects its pods.
+  enabled: true
+  # -- Kind of the main workload: Deployment | StatefulSet | DaemonSet. Workers are always Deployments.
+  # StatefulSet: name <= 52 characters; `strategy` becomes `updateStrategy` (type RollingUpdate | OnDelete,
+  # rollingUpdate.partition only). DaemonSet: one pod per node, no `replicas`, no autoscaling.
+  kind: Deployment
+  # -- Replicas (ignored when `autoscaling.enabled`, and for a DaemonSet).
+  replicas: 1
+  # -- Old ReplicaSets kept for rollback.
+  revisionHistoryLimit: 10
+  # -- `minReadySeconds` (null: Kubernetes default).
+  minReadySeconds: null
+  # -- `progressDeadlineSeconds` (null: Kubernetes default 600). Deployment only.
+  progressDeadlineSeconds: null
+  # StatefulSet only:
+  # serviceName: ""                          # governing Service; empty: chart renders headless `<fullname>-headless`
+  # podManagementPolicy: Parallel            # OrderedReady | Parallel
+  # persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  # ordinals: {start: 0}                     # first pod ordinal (K8s >= 1.31)
+  # volumeClaimTemplates: []                 # raw; mount them with `deployment.volumeMounts`
+  # -- Deployment strategy, or StatefulSet/DaemonSet updateStrategy (raw). `type: Recreate`/`OnDelete` drops
+  # `rollingUpdate`; fields the kind does not accept are dropped too.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  # -- Annotations on the Deployment object.
+  annotations: {}
+  # -- Labels on the Deployment object.
+  labels: {}
+  # -- Pod annotations (merged over the shared `podAnnotations`).
+  podAnnotations: {}
+  # -- Pod labels (merged over the shared `podLabels`).
+  podLabels: {}
+  # -- Overrides the image ENTRYPOINT.
+  command: []
+  # -- Overrides the image CMD.
+  args: []
+  # -- Container working directory (empty: the image WORKDIR).
+  workingDir: ""
+  # -- Container ports (raw). `service.ports[].targetPort` refers to these names.
+  ports:
+    - name: http
+      containerPort: 8080
+      protocol: TCP
+  # -- Env map merged over the shared `env`.
+  env: {}
+  # -- Raw env list appended after the shared `extraEnv`.
+  extraEnv: []
+  # -- envFrom appended after the shared ones.
+  envFrom: []
+  # -- Requests/limits (raw). Recommended: cpu+memory requests, memory limit.
+  resources: {}
+  # -- Liveness probe: exec | httpGet | tcpSocket | grpc plus timing fields (schema rejects unknown keys).
+  # Do not check external dependencies here.
+  livenessProbe: {}
+  # -- Readiness probe (raw).
+  readinessProbe: {}
+  # -- Startup probe (raw) for slow-starting apps.
+  startupProbe: {}
+  # -- Lifecycle hooks (postStart, preStop, stopSignal), e.g. `{preStop: {sleep: {seconds: 10}}}` (K8s >= 1.30) to drain connections.
+  lifecycle: {}
+  # -- Pod `terminationGracePeriodSeconds` (null: Kubernetes default 30).
+  terminationGracePeriodSeconds: null
+  # -- `File` | `FallbackToLogsOnError` (empty: Kubernetes default `File`).
+  terminationMessagePolicy: ""
+  # -- In-place resize policy (raw list of `{resourceName, restartPolicy}`; K8s >= 1.33 for in-place resize).
+  resizePolicy: []
+  # -- Mount the ServiceAccount token in this workload's pods. null: follow `serviceAccount.automountServiceAccountToken`.
+  automountServiceAccountToken: null
+  # -- false: this workload ignores the shared `extraInitContainers` and `extraContainers` (its own `initContainers`
+  # and `sidecars` still apply). Every workload key (workers.*, jobs.*, cronJobs.*) accepts it.
+  inheritExtraContainers: true
+  # -- Init containers (raw), after the shared `extraInitContainers`.
+  initContainers: []
+  # -- Sidecar containers (raw). Native sidecars (`restartPolicy: Always`) go in `initContainers`.
+  sidecars: []
+  # -- Volumes appended to the shared ones.
+  volumes: []
+  # -- volumeMounts appended to the shared ones.
+  volumeMounts: []
+  # -- Raw block devices for the main container (`[{name, devicePath}]`), e.g. a Block-mode volumeClaimTemplate.
+  volumeDevices: []
+  # Optional per-workload overrides of the shared pod keys (empty: use the shared key):
+  # image: {tag: "1.2.3"}
+  # serviceAccountName: ""
+  # podSecurityContext: {}
+  # securityContext: {}
+  # nodeSelector: {}
+  # affinity: {}
+  # tolerations: []
+  # podAntiAffinityPreset: {type: soft}
+  # topologySpreadConstraints: []
+  # priorityClassName: ""
+  # extraPodSpec: {}
+
+# =============================================================================
+# Workers: extra long-running Deployments
+# =============================================================================
+# -- One Deployment `<fullname>-<key>` per key (queue consumers, schedulers...).
+# Each item accepts every key of `deployment`, plus its own `autoscaling` and
+# `podDisruptionBudget` (same shape as the top-level ones). The main `service` does not select them;
+# give a worker its own Service `<fullname>-<key>` with `service` (same shape as the top-level `service`).
+workers: {}
+#  email:
+#    enabled: true
+#    replicas: 2
+#    command: ["./worker", "email"]
+#    resources:
+#      requests: {cpu: 100m, memory: 128Mi}
+#      limits: {memory: 256Mi}
+#    autoscaling:
+#      enabled: true
+#      minReplicas: 2
+#      maxReplicas: 10
+#      targetCPUUtilizationPercentage: 70
+#    podDisruptionBudget:
+#      enabled: true
+#    service:
+#      enabled: true
+#      ports: [{name: metrics, port: 9090}]
+
+# =============================================================================
+# CronJobs
+# =============================================================================
+# -- One CronJob `<fullname>-<key>` per key (name <= 52 characters).
+# Fields: enabled, schedule (required), timeZone (K8s >= 1.27), concurrencyPolicy (default Forbid),
+# suspend, successfulJobsHistoryLimit, failedJobsHistoryLimit, startingDeadlineSeconds,
+# the Job fields of `jobs` (backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished,
+# completions, parallelism, restartPolicy - default Never) and the container/pod keys of `deployment`.
+cronJobs: {}
+#  cleanup:
+#    enabled: true
+#    schedule: "0 3 * * *"
+#    timeZone: Etc/UTC
+#    command: ["./app", "cleanup"]
+#    backoffLimit: 2
+
+# =============================================================================
+# Jobs
+# =============================================================================
+# -- One Job `<fullname>-<key>` per key.
+# Fields: enabled, hook (e.g. `pre-install,pre-upgrade`), hookWeight, hookDeletePolicy
+# (default `before-hook-creation,hook-succeeded`), backoffLimit, activeDeadlineSeconds,
+# ttlSecondsAfterFinished, suspend (Jobs only), completions, parallelism, completionMode, podFailurePolicy,
+# podReplacementPolicy, backoffLimitPerIndex, maxFailedIndexes, successPolicy (check the
+# Kubernetes version that serves each field), restartPolicy (default Never) and the
+# container/pod keys of `deployment`.
+# A Job without `hook` is immutable: changing its image on upgrade fails. Use a hook for
+# per-release tasks such as migrations.
+# `pre-*` hooks run before this release's ConfigMap, Secret and ServiceAccount exist, so they do
+# not reference them and run as ServiceAccount `default` unless `serviceAccountName` is set.
+jobs: {}
+#  migrate:
+#    enabled: true
+#    hook: pre-install,pre-upgrade
+#    hookWeight: "0"
+#    command: ["./app", "migrate"]
+#    envFrom:
+#      - secretRef: {name: app-db}
+
+# =============================================================================
+# Networking
+# =============================================================================
+service:
+  # -- Render Service `<fullname>` selecting the main Deployment pods.
+  enabled: false
+  # -- ClusterIP | NodePort | LoadBalancer. LoadBalancer needs a load balancer implementation in the cluster.
+  type: ClusterIP
+  # -- Annotations, e.g. cloud load balancer settings.
+  annotations: {}
+  # -- Labels on the Service.
+  labels: {}
+  # -- Ports: name, port, targetPort (default: name), protocol (default TCP), nodePort, appProtocol.
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  # Optional pass-through fields: clusterIP, loadBalancerClass, loadBalancerSourceRanges,
+  # externalTrafficPolicy, internalTrafficPolicy, sessionAffinity, sessionAffinityConfig,
+  # publishNotReadyAddresses, externalIPs, ipFamilyPolicy, ipFamilies, trafficDistribution (K8s >= 1.31).
+
+ingress:
+  # -- Render Ingress `<fullname>` (networking.k8s.io/v1). Needs `service.enabled` and an ingress controller.
+  enabled: false
+  # -- `ingressClassName` (empty: the cluster's default IngressClass).
+  className: ""
+  # -- Controller-specific annotations.
+  annotations: {}
+  # -- Labels on the Ingress.
+  labels: {}
+  # -- Hosts: `[{host, paths: [{path (default /), pathType (default Prefix), port (default: first service port), service}]}]`.
+  hosts: []
+  # -- TLS (raw), e.g. `[{hosts: [app.example.com], secretName: app-tls}]`.
+  tls: []
+
+httpRoute:
+  # -- Render HTTPRoute `<fullname>` (Gateway API, gateway.networking.k8s.io/v1). Needs `service.enabled`,
+  # the Gateway API CRDs and a Gateway controller in the cluster.
+  enabled: false
+  # -- Gateways to attach to (raw), e.g. `[{name: public, namespace: gateway-system}]`. Required when enabled.
+  parentRefs: []
+  # -- Hostnames.
+  hostnames: []
+  # -- Rules (raw). Empty: one rule, PathPrefix `/` to the main Service on its first port.
+  rules: []
+  # -- Annotations on the HTTPRoute.
+  annotations: {}
+  # -- Labels on the HTTPRoute.
+  labels: {}
+
+networkPolicy:
+  # -- Render NetworkPolicy `<fullname>` for every pod of the release. Needs a CNI that enforces NetworkPolicy.
+  # Traffic not matched by a rule is denied for each listed policy type.
+  # When a Job runs as a pre-install/pre-upgrade hook, the same rules are also rendered as hook NetworkPolicy
+  # `<fullname>-hooks` (weight: the lowest such Job's hookWeight - 1, deleted after the hooks succeed), so the Job is
+  # covered on the first install too, when the namespace has a default-deny policy.
+  enabled: false
+  # -- Policy types.
+  policyTypes:
+    - Ingress
+    - Egress
+  # -- Allow egress to port 53 UDP/TCP on any destination (works with kube-dns, CoreDNS and node-local DNS).
+  allowDNS: true
+  # -- Ingress rules (raw).
+  ingress: []
+  # -- Egress rules (raw), after the DNS rule.
+  egress: []
+  # -- Annotations on the NetworkPolicy.
+  annotations: {}
+  # -- Labels on the NetworkPolicy.
+  labels: {}
+
+serviceMonitor:
+  # -- Render ServiceMonitor `<fullname>` for the main Service. Needs `service.enabled` and the
+  # Prometheus Operator CRDs (monitoring.coreos.com/v1) in the cluster.
+  enabled: false
+  # -- Scrape path of the default endpoint.
+  path: /metrics
+  # -- Scrape interval (empty: Prometheus default).
+  interval: ""
+  # -- Scrape timeout (empty: Prometheus default).
+  scrapeTimeout: ""
+  # -- Relabelings of the default endpoint (raw).
+  relabelings: []
+  # -- Metric relabelings of the default endpoint (raw), e.g. dropping high-cardinality series.
+  metricRelabelings: []
+  # -- Service label whose value becomes the `job` label (empty: Prometheus default).
+  jobLabel: ""
+  # -- Service labels copied onto every scraped series.
+  targetLabels: []
+  # -- Raw endpoints; when set they replace the default (first service port, `path`, relabelings).
+  endpoints: []
+  # -- Labels, e.g. the label your Prometheus selects ServiceMonitors by.
+  labels: {}
+  # -- Annotations on the ServiceMonitor.
+  annotations: {}
+
+# =============================================================================
+# Configuration
+# =============================================================================
+configMap:
+  # -- Render ConfigMap `<fullname>`. Changes roll the pods (checksum annotation).
+  enabled: false
+  # -- Data (values are stringified).
+  data: {}
+  # -- Binary data (base64).
+  binaryData: {}
+  # -- Add the ConfigMap to every workload's `envFrom`.
+  asEnv: true
+  # -- Also mount it read-only as files at this path (empty: not mounted).
+  mountPath: ""
+  # -- Annotations on the ConfigMap.
+  annotations: {}
+  # -- Labels on the ConfigMap.
+  labels: {}
+
+secret:
+  # -- Render Secret `<fullname>`. Never commit real values: supply them from an encrypted values file
+  # (e.g. SOPS) or use an operator such as External Secrets through `extraObjects`.
+  enabled: false
+  # -- Secret type.
+  type: Opaque
+  # -- Plain-text values (stringified).
+  stringData: {}
+  # -- Base64-encoded values.
+  data: {}
+  # -- Add the Secret to every workload's `envFrom`.
+  asEnv: true
+  # -- Also mount it read-only as files at this path (empty: not mounted).
+  mountPath: ""
+  # -- Annotations on the Secret.
+  annotations: {}
+  # -- Labels on the Secret.
+  labels: {}
+
+# =============================================================================
+# Storage
+# =============================================================================
+persistence:
+  # -- Mount a PersistentVolumeClaim in the main Deployment. With ReadWriteOnce use `replicas: 1` and `strategy.type: Recreate`.
+  enabled: false
+  # -- Use an existing claim instead of creating `<fullname>`.
+  existingClaim: ""
+  # -- Mount path in the main container.
+  mountPath: /data
+  # -- Sub-path of the volume to mount.
+  subPath: ""
+  # -- StorageClass. null: cluster default. "": no dynamic provisioning.
+  storageClassName: null
+  # -- Access modes.
+  accessModes:
+    - ReadWriteOnce
+  # -- Requested size.
+  size: 1Gi
+  # -- Pre-populate from a VolumeSnapshot or another PVC (raw `dataSource` / `dataSourceRef`).
+  dataSource: {}
+  dataSourceRef: {}
+  # -- Bind only to PVs matching this label selector (raw; static provisioning).
+  selector: {}
+  # -- Filesystem | Block (empty: Kubernetes default). Block attaches the claim as a raw device at `mountPath`
+  # (container `volumeDevices`); `subPath` is not allowed then.
+  volumeMode: ""
+  # -- Keep the PVC on `helm uninstall` (`helm.sh/resource-policy: keep`; GitOps pruning may ignore it).
+  keep: true
+  # -- Annotations on the PVC.
+  annotations: {}
+  # -- Labels on the PVC.
+  labels: {}
+
+# =============================================================================
+# Scaling and availability (main Deployment; workers carry their own copy)
+# =============================================================================
+autoscaling:
+  # -- Render HorizontalPodAutoscaler (autoscaling/v2). Resource metrics need metrics-server (or an equivalent) and resource requests.
+  enabled: false
+  # -- Minimum replicas.
+  minReplicas: 1
+  # -- Maximum replicas.
+  maxReplicas: 3
+  # -- Target average CPU utilization (% of requests). null: not used.
+  targetCPUUtilizationPercentage: 80
+  # -- Target average memory utilization (% of requests). null: not used.
+  targetMemoryUtilizationPercentage: null
+  # -- A utilization target (CPU/memory above, or a Resource/ContainerResource `Utilization` metric) needs container `app`
+  # to request that resource, otherwise the HPA never scales and the render fails. true: render anyway, for a namespace
+  # whose LimitRange supplies default requests.
+  allowMissingRequests: false
+  # -- Raw metrics; when set they replace the CPU/memory targets.
+  metrics: []
+  # -- Scaling behavior (raw).
+  behavior: {}
+  # -- Annotations on the HPA.
+  annotations: {}
+  # -- Labels on the HPA.
+  labels: {}
+
+podDisruptionBudget:
+  # -- Render PodDisruptionBudget (policy/v1). Useful only with 2+ replicas.
+  enabled: false
+  # -- minAvailable (number or %). When set, `maxUnavailable` is ignored.
+  minAvailable: null
+  # -- maxUnavailable (number or %). null with no minAvailable: 1.
+  maxUnavailable: null
+  # -- IfHealthyBudget | AlwaysAllow (empty: Kubernetes default).
+  unhealthyPodEvictionPolicy: ""
+  # -- Annotations on the PDB.
+  annotations: {}
+  # -- Labels on the PDB.
+  labels: {}
+
+# =============================================================================
+# Identity and access
+# =============================================================================
+serviceAccount:
+  # -- Create ServiceAccount `<fullname>` (or `name`).
+  create: true
+  # -- Name. Empty: `<fullname>` when created, `default` otherwise.
+  name: ""
+  # -- Annotations, e.g. a cloud workload identity (IRSA role ARN on EKS). Set per platform in values.
+  annotations: {}
+  # -- Labels on the ServiceAccount.
+  labels: {}
+  # -- Mount the API token in pods (and on the ServiceAccount). Enable only when the app calls the Kubernetes API.
+  automountServiceAccountToken: false
+
+rbac:
+  # -- Create a Role and RoleBinding for the ServiceAccount (namespace-scoped).
+  create: false
+  # -- Role rules (raw). Renders Role + RoleBinding `<fullname>`.
+  rules: []
+  # -- Existing ClusterRoles (e.g. `view`) bound in this namespace only, through RoleBinding `<fullname>-<role>`.
+  # Never a ClusterRoleBinding: cluster-wide access stays outside the application chart.
+  clusterRoles: []
+
+# =============================================================================
+# Extensibility
+# =============================================================================
+# -- Any extra Kubernetes objects (maps or YAML strings), rendered through `tpl`. Pods and pod controllers (Pod,
+# PodTemplate, ReplicationController, ReplicaSet, Deployment, StatefulSet, DaemonSet, Job, CronJob, also inside a
+# List) fail the render: workloads come from deployment, workers, jobs and cronJobs.
+# Custom resources need their CRDs in the cluster (e.g. ExternalSecret, Certificate, ServiceMonitor).
+extraObjects: []

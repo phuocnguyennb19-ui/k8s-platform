@@ -1,0 +1,161 @@
+diff -ruN F2/universal-app/templates/_helpers.tpl F3/universal-app/templates/_helpers.tpl
+--- universal-app/templates/_helpers.tpl	2026-12-01 10:44:11
++++ universal-app/templates/_helpers.tpl	2026-12-01 10:46:38
+@@ -132,6 +132,23 @@
+ {{- end -}}
+ {{- end -}}
+ 
++{{/* dict: root, id, field (value path), ga ("" = not GA in any release the chart knows). A field whose feature gate is
++     off by default on some Kubernetes the chart supports (>= 1.30) renders only when the target is at or above the
++     release where the field is GA: an API server without the gate drops the field silently, so the manifest would not be
++     what the cluster runs (F3). compatibility.allowBeforeGA lists the ids allowed anyway, for clusters that enable the
++     gate themselves. Version table: docs/CHART.md "Fields that need a newer Kubernetes". */}}
++{{- define "universal-app.requireGA" -}}
++{{- $allow := dig "allowBeforeGA" list (.root.Values.compatibility | default dict) -}}
++{{- if not (has .id $allow) -}}
++{{- $have := .root.Capabilities.KubeVersion.Version -}}
++{{- if not .ga -}}
++{{- fail (printf "universal-app: %s needs a Kubernetes release where it is GA, and no release up to 1.37 has it GA (the feature is alpha/beta; target %s). If the cluster enables the feature gate, add %q to compatibility.allowBeforeGA" .field $have .id) -}}
++{{- else if not (semverCompare (printf ">=%s-0" .ga) $have) -}}
++{{- fail (printf "universal-app: %s needs Kubernetes >= %s (GA there; an older API server drops it silently unless its feature gate is on), but the target is %s. Render for the cluster's real version (helm --kube-version, helmfile kubeVersion) or, if the cluster enables the feature gate, add %q to compatibility.allowBeforeGA" .field .ga $have .id) -}}
++{{- end -}}
++{{- end -}}
++{{- end -}}
++
+ {{/* dict: spec (merged extraPodSpec), where (workload). extraPodSpec is an allowlist: a pod field that changes node
+      placement, host access, identity or the runtime (nodeName, hostNetwork, serviceAccount, runtimeClassName...) never
+      reaches a pod through it, including fields Kubernetes adds later. A field the chart renders points to its own value. */}}
+@@ -279,6 +296,18 @@
+ {{- range $k, $v := ($w.securityContext | default dict) }}{{ if kindIs "invalid" $v }}{{ $_ := unset $containerSC $k }}{{ else }}{{ $_ := set $containerSC $k $v }}{{ end }}{{ end -}}
+ {{- $podSC := deepCopy ($V.podSecurityContext | default dict) -}}
+ {{- range $k, $v := ($w.podSecurityContext | default dict) }}{{ if kindIs "invalid" $v }}{{ $_ := unset $podSC $k }}{{ else }}{{ $_ := set $podSC $k $v }}{{ end }}{{ end -}}
++{{- /* Fields that need a newer Kubernetes than the chart minimum (F3, universal-app.requireGA). */ -}}
++{{- $at := .component | default "the pod" -}}
++{{- if $w.resizePolicy }}{{ include "universal-app.requireGA" (dict "root" $root "id" "resizePolicy" "field" (printf "resizePolicy (%s)" $at) "ga" "1.35.0") }}{{ end -}}
++{{- if get $podSC "supplementalGroupsPolicy" }}{{ include "universal-app.requireGA" (dict "root" $root "id" "supplementalGroupsPolicy" "field" (printf "podSecurityContext.supplementalGroupsPolicy (%s)" $at) "ga" "") }}{{ end -}}
++{{- if get $podSC "seLinuxChangePolicy" }}{{ include "universal-app.requireGA" (dict "root" $root "id" "seLinuxChangePolicy" "field" (printf "podSecurityContext.seLinuxChangePolicy (%s)" $at) "ga" "1.36.0") }}{{ end -}}
++{{- with $w.lifecycle -}}
++{{- if .stopSignal }}{{ include "universal-app.requireGA" (dict "root" $root "id" "stopSignal" "field" (printf "lifecycle.stopSignal (%s)" $at) "ga" "") }}{{ end -}}
++{{- range $hook := list "postStart" "preStop" -}}
++{{- $secs := dig $hook "sleep" "seconds" nil $w.lifecycle -}}
++{{- if and (not (kindIs "invalid" $secs)) (eq (toString $secs) "0") }}{{ include "universal-app.requireGA" (dict "root" $root "id" "sleepZero" "field" (printf "lifecycle.%s.sleep.seconds: 0 (%s)" $hook $at) "ga" "1.34.0") }}{{ end -}}
++{{- end -}}
++{{- end -}}
+ {{- /* Shared extraInitContainers / extraContainers reach every workload unless it opts out (inheritExtraContainers: false). */ -}}
+ {{- $inherit := ternary true $w.inheritExtraContainers (kindIs "invalid" $w.inheritExtraContainers) -}}
+ {{- $sidecarSrc := $w.sidecars | default list -}}
+@@ -548,6 +577,10 @@
+ {{- $svc := .svc -}}
+ {{- if not $svc.ports }}{{ fail (printf "universal-app: Service %s needs at least one port (ports)" .name) }}{{ end -}}
+ {{- /* CVE-2020-8554: whoever creates a Service with externalIPs can intercept traffic to those IPs inside the cluster. */ -}}
++{{- with $svc.trafficDistribution -}}
++{{- $ga := ternary "1.35.0" "1.33.0" (has (toString .) (list "PreferSameZone" "PreferSameNode")) -}}
++{{- include "universal-app.requireGA" (dict "root" $.root "id" "trafficDistribution" "field" (printf "Service %s spec.trafficDistribution: %s" $.name (toString .)) "ga" $ga) -}}
++{{- end -}}
+ {{- if $svc.externalIPs }}{{ fail (printf "universal-app: Service %s sets externalIPs, which the chart refuses (CVE-2020-8554: it intercepts traffic to those IPs cluster-wide); expose it with type LoadBalancer, ingress or httpRoute" .name) }}{{ end -}}
+ apiVersion: v1
+ kind: Service
+@@ -580,6 +613,7 @@
+ dict: root, w, component, chartConfig, serviceAccountName
+ --------------------------------------------------------------------------- */}}
+ {{- define "universal-app.jobSpec" -}}
++{{- if .w.successPolicy }}{{ include "universal-app.requireGA" (dict "root" .root "id" "successPolicy" "field" (printf "successPolicy (%s)" (.component | default "the job")) "ga" "1.33.0") }}{{ end -}}
+ {{- with include "universal-app.pick" (dict "from" .w "keys" (list "backoffLimit" "activeDeadlineSeconds" "ttlSecondsAfterFinished" "completions" "parallelism" "completionMode" "podFailurePolicy" "podReplacementPolicy" "backoffLimitPerIndex" "maxFailedIndexes" "successPolicy")) }}
+ {{- . }}
+ {{ end -}}
+diff -ruN F2/universal-app/templates/hpa.yaml F3/universal-app/templates/hpa.yaml
+--- universal-app/templates/hpa.yaml	2026-11-27 15:19:23
++++ universal-app/templates/hpa.yaml	2026-12-01 10:46:38
+@@ -45,6 +45,11 @@
+   metrics:
+     {{- toYaml . | nindent 4 }}
+   {{- end }}
++  {{- range $dir := list "scaleUp" "scaleDown" }}
++  {{- if not (kindIs "invalid" (dig $dir "tolerance" nil ($h.behavior | default dict))) }}
++  {{- include "universal-app.requireGA" (dict "root" $ "id" "hpaTolerance" "field" (printf "HPA %s behavior.%s.tolerance" $name $dir) "ga" "1.37.0") }}
++  {{- end }}
++  {{- end }}
+   {{- with $h.behavior }}
+   behavior:
+     {{- toYaml . | nindent 4 }}
+diff -ruN F2/universal-app/tests/validate.sh F3/universal-app/tests/validate.sh
+--- universal-app/tests/validate.sh	2026-12-01 10:44:51
++++ universal-app/tests/validate.sh	2026-12-01 10:47:15
+@@ -117,6 +117,19 @@
+ expect_fail "F1 configMap tiny number"      "has no plain decimal form"       --set configMap.enabled=true --set-json 'configMap.data={"A":0.0000001}'
+ expect_fail "F2 shared spread labelSelector" "topologySpreadConstraints\[0\].labelSelector is set in the shared" --set-json 'topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"a":"b"}}}]'
+ expect_fail "F2 shared spread labelSelector, worker" "labelSelector is set in the shared" --set deployment.enabled=false --set-json 'workers={"w":{"command":["a"]}}' --set-json 'topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"k","whenUnsatisfiable":"DoNotSchedule","labelSelector":{"matchExpressions":[]}}]'
++# 2.1.0 F3 (fix-deploy-2.1): fields whose feature gate is off by default on 1.30 fail before their GA release.
++expect_fail "F3 trafficDistribution on 1.30"  "trafficDistribution: PreferClose needs Kubernetes >= 1.33.0" --kube-version 1.30.0 --set service.enabled=true --set service.trafficDistribution=PreferClose
++expect_fail "F3 PreferSameZone on 1.34"       "needs Kubernetes >= 1.35.0"      --kube-version 1.34.0 --set service.enabled=true --set service.trafficDistribution=PreferSameZone
++expect_fail "F3 worker trafficDistribution"   "Service demo-w spec.trafficDistribution" --kube-version 1.32.0 --set-json 'workers={"w":{"command":["a"],"service":{"enabled":true,"ports":[{"name":"http","port":80}],"trafficDistribution":"PreferClose"}}}'
++expect_fail "F3 resizePolicy on 1.34"         "resizePolicy (main) needs Kubernetes >= 1.35.0" --kube-version 1.34.0 --set 'deployment.resizePolicy[0].resourceName=cpu' --set 'deployment.resizePolicy[0].restartPolicy=NotRequired'
++expect_fail "F3 successPolicy on 1.32"        "successPolicy (job-j) needs Kubernetes >= 1.33.0" --kube-version 1.32.0 --set-json 'jobs={"j":{"command":["a"],"completionMode":"Indexed","completions":2,"parallelism":2,"successPolicy":{"rules":[{"succeededCount":1}]}}}'
++expect_fail "F3 cronjob successPolicy"        "successPolicy (cronjob-c)"       --kube-version 1.30.0 --set-json 'cronJobs={"c":{"schedule":"0 1 * * *","command":["a"],"successPolicy":{"rules":[{"succeededCount":1}]}}}'
++expect_fail "F3 seLinuxChangePolicy on 1.35"  "seLinuxChangePolicy (main) needs Kubernetes >= 1.36.0" --kube-version 1.35.0 --set podSecurityContext.seLinuxChangePolicy=Recursive
++expect_fail "F3 supplementalGroupsPolicy"     "no release up to 1.37 has it GA" --kube-version 1.37.3 --set podSecurityContext.supplementalGroupsPolicy=Strict
++expect_fail "F3 stopSignal"                   "lifecycle.stopSignal (main)"     --kube-version 1.37.3 --set deployment.lifecycle.stopSignal=SIGUSR1
++expect_fail "F3 sleep 0 on 1.33"              "lifecycle.preStop.sleep.seconds: 0 (main) needs Kubernetes >= 1.34.0" --kube-version 1.33.0 --set deployment.lifecycle.preStop.sleep.seconds=0
++expect_fail "F3 hpa tolerance on 1.36"        "behavior.scaleDown.tolerance needs Kubernetes >= 1.37.0" --kube-version 1.36.0 --set deployment.resources.requests.cpu=100m --set autoscaling.enabled=true --set autoscaling.maxReplicas=3 --set autoscaling.behavior.scaleDown.tolerance=0.1
++expect_fail "F3 schema: unknown allow id"     "allowBeforeGA"                   --set 'compatibility.allowBeforeGA[0]=everything'
+ expect_fail "F1 secret.data number"         "put the plain value in secret.stringData.X" --skip-schema-validation --set secret.enabled=true --set-json 'secret.data={"X":123}'
+ expect_fail "schema: probe typo"            "intialDelaySeconds"              --set deployment.livenessProbe.intialDelaySeconds=5
+ expect_fail "schema: resources typo"        "request"                         --set deployment.resources.request.cpu=1
+@@ -599,6 +612,15 @@
+   expect_render "F2 workload labelSelector: components" \
+     'select(.kind == "Deployment") | .spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels."app.kubernetes.io/component"' \
+     "main worker-a worker-b" --set-json "$TSC" --set-json "$WLS"
++
++  # 2.1.0 F3 (fix-deploy-2.1): the same fields render at their GA release, and before it with compatibility.allowBeforeGA.
++  expect_render "F3 trafficDistribution on 1.33" 'select(.kind == "Service") | .spec.trafficDistribution' "PreferClose" --kube-version 1.33.0 --set service.enabled=true --set service.trafficDistribution=PreferClose
++  expect_render "F3 trafficDistribution allowed on 1.30" 'select(.kind == "Service") | .spec.trafficDistribution' "PreferClose" --kube-version 1.30.0 --set service.enabled=true --set service.trafficDistribution=PreferClose --set 'compatibility.allowBeforeGA[0]=trafficDistribution'
++  expect_render "F3 resizePolicy on 1.35" 'select(.kind == "Deployment") | .spec.template.spec.containers[0].resizePolicy[0].restartPolicy' "NotRequired" --kube-version 1.35.0 --set 'deployment.resizePolicy[0].resourceName=cpu' --set 'deployment.resizePolicy[0].restartPolicy=NotRequired'
++  expect_render "F3 successPolicy on 1.33" 'select(.kind == "Job") | .spec.successPolicy.rules[0].succeededCount' "1" --kube-version 1.33.0 --set-json 'jobs={"j":{"command":["a"],"completionMode":"Indexed","completions":2,"parallelism":2,"successPolicy":{"rules":[{"succeededCount":1}]}}}'
++  expect_render "F3 sleep 5 on 1.30 (beta, on by default)" 'select(.kind == "Deployment") | .spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds' "5" --kube-version 1.30.0 --set deployment.lifecycle.preStop.sleep.seconds=5
++  expect_render "F3 hpa tolerance on 1.37" 'select(.kind == "HorizontalPodAutoscaler") | .spec.behavior.scaleDown.tolerance' "0.1" --kube-version 1.37.0 --set deployment.resources.requests.cpu=100m --set autoscaling.enabled=true --set autoscaling.maxReplicas=3 --set autoscaling.behavior.scaleDown.tolerance=0.1
++  expect_render "F3 stopSignal allowed" 'select(.kind == "Deployment") | .spec.template.spec.containers[0].lifecycle.stopSignal' "SIGUSR1" --kube-version 1.37.3 --set deployment.lifecycle.stopSignal=SIGUSR1 --set 'compatibility.allowBeforeGA[0]=stopSignal'
+ 
+   # 2.1.0 F-19: PDB floor.
+   expect_render "F-19 PDB minAvailable below replicas" 'select(.kind == "PodDisruptionBudget") | .spec.minAvailable' "1" \
+diff -ruN F2/universal-app/values.schema.json F3/universal-app/values.schema.json
+--- universal-app/values.schema.json	2026-11-30 09:56:10
++++ universal-app/values.schema.json	2026-12-01 10:46:51
+@@ -28,6 +28,18 @@
+     "fullnameOverride": {"type": "string", "maxLength": 63},
+     "namespaceOverride": {"type": "string"},
+     "commonLabels": {"type": "object", "additionalProperties": {"type": "string"}},
++    "compatibility": {
++      "type": "object",
++      "additionalProperties": false,
++      "description": "Fields that need a newer Kubernetes than 1.30 render only when the target version has them GA (docs/CHART.md). allowBeforeGA lists the ones allowed anyway, for a cluster that enables the feature gate itself: an API server without the gate drops the field silently.",
++      "properties": {
++        "allowBeforeGA": {
++          "type": "array",
++          "uniqueItems": true,
++          "items": {"enum": ["trafficDistribution", "resizePolicy", "successPolicy", "supplementalGroupsPolicy", "seLinuxChangePolicy", "stopSignal", "sleepZero", "hpaTolerance"]}
++        }
++      }
++    },
+     "commonAnnotations": {"type": "object", "additionalProperties": {"type": "string"}},
+     "image": {"allOf": [{"$ref": "#/definitions/image"}, {"required": ["repository"]}]},
+     "imagePullSecrets": {"$ref": "#/definitions/pullSecrets"},
+diff -ruN F2/universal-app/values.yaml F3/universal-app/values.yaml
+--- universal-app/values.yaml	2026-11-30 09:58:28
++++ universal-app/values.yaml	2026-12-01 10:47:15
+@@ -29,6 +29,16 @@
+   # -- Pull secrets added to every pod, e.g. `[{name: regcred}]`.
+   imagePullSecrets: []
+ 
++# Fields that need a newer Kubernetes than the chart minimum (1.30): trafficDistribution, resizePolicy, successPolicy,
++# podSecurityContext.supplementalGroupsPolicy / seLinuxChangePolicy, lifecycle.stopSignal, lifecycle sleep of 0 seconds,
++# autoscaling.behavior.*.tolerance. Each renders only when the target version (helm --kube-version, helmfile kubeVersion,
++# or the live cluster) has it GA; before that an API server without the feature gate drops it silently. Table:
++# docs/CHART.md "Fields that need a newer Kubernetes".
++compatibility:
++  # -- Ids allowed before their GA release, for a cluster that enables the feature gate itself (you own the risk that
++  # a cluster without the gate silently drops the field), e.g. `[trafficDistribution]`.
++  allowBeforeGA: []
++
+ # Values the platform supplies per environment, not per application.
+ platform: {}
+ #  # -- Salt mixed into the `checksum/secret` pod annotation (at least 16 characters, no default). Without it the

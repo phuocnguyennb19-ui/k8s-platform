@@ -1,0 +1,136 @@
+diff -ruN a/charts/universal-app/templates/_helpers.tpl charts/universal-app/templates/_helpers.tpl
+--- a/charts/universal-app/templates/_helpers.tpl	2026-11-27 14:28:46
++++ b/charts/universal-app/templates/_helpers.tpl	2026-11-27 14:35:25
+@@ -44,21 +44,32 @@
+ {{- toYaml $l -}}
+ {{- end -}}
+ 
+-{{- define "universal-app.version" -}}
+-{{- $tag := toString (.Values.image.tag | default "") -}}
++{{/* Image tag -> label value: invalid characters to "_", at most 63 characters, alphanumeric at both ends. */}}
++{{- define "universal-app.versionLabel" -}}
++{{- $tag := toString (. | default "") -}}
+ {{- if $tag }}{{ regexReplaceAll "[^A-Za-z0-9._-]" $tag "_" | trunc 63 | trimAll "-._" }}{{ end -}}
+ {{- end -}}
+ 
+-{{/* dict: root, component, labels. Selector labels always win. */}}
++{{- define "universal-app.version" -}}
++{{- include "universal-app.versionLabel" .Values.image.tag -}}
++{{- end -}}
++
++{{/* Version label of a worker that runs its own image tag (workers.<key>.image.tag); "" = the shared one. Not in any
++     selector, so it may differ per worker. */}}
++{{- define "universal-app.workerVersion" -}}
++{{- include "universal-app.versionLabel" (dig "image" "tag" "" (. | default dict)) -}}
++{{- end -}}
++
++{{/* dict: root, component, labels, version (optional: a worker's own image tag). Selector labels always win. */}}
+ {{- define "universal-app.labels" -}}
+ {{- $root := .root -}}
+ {{- $l := dict "helm.sh/chart" (printf "%s-%s" $root.Chart.Name $root.Chart.Version | replace "+" "_") "app.kubernetes.io/managed-by" $root.Release.Service -}}
+-{{- with include "universal-app.version" $root }}{{ $_ := set $l "app.kubernetes.io/version" . }}{{ end -}}
++{{- with .version | default (include "universal-app.version" $root) }}{{ $_ := set $l "app.kubernetes.io/version" . }}{{ end -}}
+ {{- $l = merge (include "universal-app.selectorLabels" . | fromYaml) $l (.labels | default dict) ($root.Values.commonLabels | default dict) -}}
+ {{- toYaml $l -}}
+ {{- end -}}
+ 
+-{{/* dict: root, name, component, labels, annotations */}}
++{{/* dict: root, name, component, labels, annotations, version (optional) */}}
+ {{- define "universal-app.metadata" -}}
+ {{- $root := .root -}}
+ name: {{ .name }}
+@@ -148,7 +159,7 @@
+ {{- range $key := keys ($.Values.workers | default dict) | sortAlpha -}}
+ {{- $w := get $.Values.workers $key | default dict -}}
+ {{- if dig "enabled" true $w -}}
+-{{- $items = append $items (dict "suffix" $key "component" (printf "worker-%s" $key) "values" (printf "workers.%s" $key) "kind" "Deployment" "autoscaling" ($w.autoscaling | default dict) "podDisruptionBudget" ($w.podDisruptionBudget | default dict) "requests" (dig "resources" "requests" dict $w)) -}}
++{{- $items = append $items (dict "suffix" $key "component" (printf "worker-%s" $key) "values" (printf "workers.%s" $key) "kind" "Deployment" "autoscaling" ($w.autoscaling | default dict) "podDisruptionBudget" ($w.podDisruptionBudget | default dict) "requests" (dig "resources" "requests" dict $w) "version" (include "universal-app.workerVersion" $w)) -}}
+ {{- end -}}
+ {{- end -}}
+ {{- toJson $items -}}
+@@ -436,7 +447,7 @@
+ apiVersion: apps/v1
+ kind: {{ $kind }}
+ metadata:
+-  {{- include "universal-app.metadata" (dict "root" $root "name" $name "component" .component "labels" $w.labels "annotations" $w.annotations) | nindent 2 }}
++  {{- include "universal-app.metadata" (dict "root" $root "name" $name "component" .component "labels" $w.labels "annotations" $w.annotations "version" (ternary (include "universal-app.workerVersion" $w) "" (not (empty .suffix)))) | nindent 2 }}
+ spec:
+   {{- if and (ne $kind "DaemonSet") (not (dig "enabled" false (.autoscaling | default dict))) }}
+   replicas: {{ ternary 1 $w.replicas (kindIs "invalid" $w.replicas) }}
+@@ -466,7 +477,7 @@
+ 
+ {{/* ---------------------------------------------------------------------------
+ Service selecting one workload's pods; shared by the main Service and worker Services.
+-dict: root, svc (service values), name, component
++dict: root, svc (service values), name, component, version (optional)
+ --------------------------------------------------------------------------- */}}
+ {{- define "universal-app.service" -}}
+ {{- $svc := .svc -}}
+@@ -474,7 +485,7 @@
+ apiVersion: v1
+ kind: Service
+ metadata:
+-  {{- include "universal-app.metadata" (dict "root" .root "name" .name "component" .component "labels" $svc.labels "annotations" $svc.annotations) | nindent 2 }}
++  {{- include "universal-app.metadata" (dict "root" .root "name" .name "component" .component "labels" $svc.labels "annotations" $svc.annotations "version" .version) | nindent 2 }}
+ spec:
+   type: {{ $svc.type | default "ClusterIP" }}
+   {{- with include "universal-app.pick" (dict "from" $svc "keys" (list "clusterIP" "loadBalancerClass" "loadBalancerSourceRanges" "externalTrafficPolicy" "internalTrafficPolicy" "sessionAffinity" "sessionAffinityConfig" "publishNotReadyAddresses" "externalIPs" "ipFamilyPolicy" "ipFamilies" "trafficDistribution")) }}
+diff -ruN a/charts/universal-app/templates/hpa.yaml charts/universal-app/templates/hpa.yaml
+--- a/charts/universal-app/templates/hpa.yaml	2026-11-27 14:29:25
++++ b/charts/universal-app/templates/hpa.yaml	2026-11-27 14:35:25
+@@ -34,7 +34,7 @@
+ apiVersion: autoscaling/v2
+ kind: HorizontalPodAutoscaler
+ metadata:
+-  {{- include "universal-app.metadata" (dict "root" $ "name" $name "component" .component "labels" $h.labels "annotations" $h.annotations) | nindent 2 }}
++  {{- include "universal-app.metadata" (dict "root" $ "name" $name "component" .component "labels" $h.labels "annotations" $h.annotations "version" .version) | nindent 2 }}
+ spec:
+   scaleTargetRef:
+     apiVersion: apps/v1
+diff -ruN a/charts/universal-app/templates/pdb.yaml charts/universal-app/templates/pdb.yaml
+--- a/charts/universal-app/templates/pdb.yaml	2026-11-16 14:40:47
++++ b/charts/universal-app/templates/pdb.yaml	2026-11-27 14:35:25
+@@ -6,7 +6,7 @@
+ apiVersion: policy/v1
+ kind: PodDisruptionBudget
+ metadata:
+-  {{- include "universal-app.metadata" (dict "root" $ "name" (include "universal-app.resourceName" (dict "root" $ "suffix" .suffix)) "component" .component "labels" $p.labels "annotations" $p.annotations) | nindent 2 }}
++  {{- include "universal-app.metadata" (dict "root" $ "name" (include "universal-app.resourceName" (dict "root" $ "suffix" .suffix)) "component" .component "labels" $p.labels "annotations" $p.annotations "version" .version) | nindent 2 }}
+ spec:
+   {{- if not (kindIs "invalid" $p.minAvailable) }}
+   minAvailable: {{ $p.minAvailable }}
+diff -ruN a/charts/universal-app/templates/service.yaml charts/universal-app/templates/service.yaml
+--- a/charts/universal-app/templates/service.yaml	2026-11-17 13:17:41
++++ b/charts/universal-app/templates/service.yaml	2026-11-27 14:35:25
+@@ -40,6 +40,6 @@
+ {{- fail "universal-app: workers.headless.service would reuse the name of the StatefulSet headless Service; rename the worker or set deployment.serviceName" }}
+ {{- end }}
+ ---
+-{{ include "universal-app.service" (dict "root" $ "svc" $w.service "name" (include "universal-app.resourceName" (dict "root" $ "suffix" $key)) "component" (printf "worker-%s" $key)) }}
++{{ include "universal-app.service" (dict "root" $ "svc" $w.service "name" (include "universal-app.resourceName" (dict "root" $ "suffix" $key)) "component" (printf "worker-%s" $key) "version" (include "universal-app.workerVersion" $w)) }}
+ {{- end }}
+ {{- end }}
+diff -ruN a/charts/universal-app/tests/validate.sh charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh	2026-11-27 14:33:39
++++ b/charts/universal-app/tests/validate.sh	2026-11-27 14:35:38
+@@ -288,6 +288,20 @@
+   expect_render "httproute digit string"             "$hr_port" '!!int=80'     "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"demo","port":"80"}]}]'
+   expect_render "httproute other backend not checked" "$hr_port" '!!int=8080'  "${HR[@]}" --set-json 'httpRoute.rules=[{"backendRefs":[{"name":"other","port":8080}]}]'
+ 
++  # 1.5.0 C4: a worker with its own image tag carries that version label (Deployment, Service, HPA, PDB); never in selectors.
++  ver='.metadata.labels["app.kubernetes.io/version"]'
++  expect_render "worker own tag -> version label"  "select(.metadata.name == \"demo-thumbnails\") | $ver" "0.9.3" "${EX17[@]}"
++  expect_render "main keeps shared version label"  "select(.kind == \"Deployment\" and .metadata.name == \"demo\") | $ver" "2.1.0" "${EX17[@]}"
++  expect_render "job keeps shared version label"   "select(.kind == \"Job\") | $ver" "2.1.0" "${EX17[@]}"
++  WV=(--set 'workers.w.command={a}' --set-string 'workers.w.image.tag=v2.0.0+build/7' --set workers.w.service.enabled=true --set 'workers.w.service.ports[0].name=m' --set 'workers.w.service.ports[0].port=9'
++      --set workers.w.autoscaling.enabled=true --set workers.w.autoscaling.maxReplicas=3 --set workers.w.resources.requests.cpu=1 --set workers.w.podDisruptionBudget.enabled=true)
++  expect_render "worker objects share its version" "[select(.metadata.name == \"demo-w\") | .kind + \"=\" + $ver] | sort | join(\",\")" \
++    "Deployment=v2.0.0_build_7,HorizontalPodAutoscaler=v2.0.0_build_7,PodDisruptionBudget=v2.0.0_build_7,Service=v2.0.0_build_7" "${WV[@]}"
++  expect_render "worker version not in selectors"  '[select(.metadata.name == "demo-w") | (.spec.selector.matchLabels // .spec.selector // {}) | has("app.kubernetes.io/version")] | any' "false" "${WV[@]}"
++  expect_render "worker without own tag: shared"   "select(.metadata.name == \"demo-w\") | $ver" "3.10" --set 'workers.w.command={a}'
++  LONG_TAG="$(printf 'a%.0s' {1..70})-"
++  expect_render "worker version label truncated"   "select(.metadata.name == \"demo-w\") | $ver | length" "63" --set 'workers.w.command={a}' --set-string "workers.w.image.tag=$LONG_TAG"
++
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+     local label="$1" kind="$2" want="$3"; shift 3

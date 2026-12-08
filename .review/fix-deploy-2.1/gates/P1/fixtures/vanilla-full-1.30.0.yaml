@@ -1,0 +1,318 @@
+---
+# Source: universal-app/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: vanilla-full
+      app.kubernetes.io/name: vanilla-full
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+      ports:
+      - port: 9898
+  egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+---
+# Source: universal-app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: vanilla-full
+      app.kubernetes.io/name: vanilla-full
+---
+# Source: universal-app/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+automountServiceAccountToken: false
+---
+# Source: universal-app/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+type: Opaque
+stringData:
+  API_PIN: "87654321"
+---
+# Source: universal-app/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+data:
+  CACHE_BYTES: "2097152"
+  GREETING: hello
+  MAX_CONN: "100"
+---
+# Source: universal-app/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: "64Mi"
+---
+# Source: universal-app/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/name: vanilla-full
+---
+# Source: universal-app/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  revisionHistoryLimit: 10
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: main
+      app.kubernetes.io/instance: vanilla-full
+      app.kubernetes.io/name: vanilla-full
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: main
+        app.kubernetes.io/instance: vanilla-full
+        app.kubernetes.io/name: vanilla-full
+      annotations:
+        checksum/config: bc320684ef9f81fe35d485c327ba24ddf0b6e549ff3d40f9d6a24de33a245a1e
+        checksum/secret: 32cfb3a5301e14c593dda479741265862d48a776c0164ed27806abb14a6af3c8
+    spec:
+      serviceAccountName: vanilla-full
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: main
+              app.kubernetes.io/instance: vanilla-full
+              app.kubernetes.io/name: vanilla-full
+          maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+      containers:
+        - name: app
+          image: "ghcr.io/stefanprodan/podinfo:6.9.2"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9898
+              name: http
+          env:
+            - name: "BIG_NUMBER"
+              value: "10485760"
+            - name: "FEATURE_ON"
+              value: "true"
+            - name: "PIN"
+              value: "12345678"
+            - name: "QUOTED"
+              value: "1000000"
+            - name: "RATIO"
+              value: "0.25"
+          envFrom:
+            - configMapRef:
+                name: vanilla-full
+            - secretRef:
+                name: vanilla-full
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: chart-data
+      volumes:
+        - name: chart-data
+          persistentVolumeClaim:
+            claimName: vanilla-full
+---
+# Source: universal-app/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vanilla-full
+  minReplicas: 2
+  maxReplicas: 3
+  metrics:
+    - resource:
+        name: cpu
+        target:
+          averageUtilization: 80
+          type: Utilization
+      type: Resource
+---
+# Source: universal-app/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vanilla-full
+  namespace: kp-test
+  labels:
+    app.kubernetes.io/component: main
+    app.kubernetes.io/instance: vanilla-full
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: vanilla-full
+    app.kubernetes.io/version: 6.9.2
+    helm.sh/chart: universal-app-2.1.0
+spec:
+  rules:
+    -
+      host: "vanilla-full.localtest.me"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: vanilla-full
+                port:
+                  name: http

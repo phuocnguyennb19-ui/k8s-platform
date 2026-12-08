@@ -1,0 +1,35 @@
+# Final git status — 2026-11-25T09:50:16Z
+outer repo: /Users/dylansmartbit.one/Dylan  branch: feat/devops-agent  HEAD: d47ff8a (unchanged: d47ff8a at start)
+## git status --porcelain -- kubernetes
+?? kubernetes/
+## git ls-files -- kubernetes | wc -l
+       0
+## staged changes touching kubernetes/ (expect none)
+       0
+
+## diff -rq <backup> <kubernetes> (all differences, incl. new docs/evidence)
+Files BACKUP/k8s-cluster-infra/CODEOWNERS and NOW/k8s-cluster-infra/CODEOWNERS differ
+Files BACKUP/k8s-deploy/CODEOWNERS and NOW/k8s-deploy/CODEOWNERS differ
+Only in NOW/k8s-platform: .shellcheckrc
+Only in NOW/k8s-platform/docs: AUDIT-2026-11-25-REMEDIATION-WAVE-1.md
+Only in NOW/k8s-platform/docs: AUDIT-2026-11-25.md
+Only in NOW/k8s-platform/docs: evidence
+Files BACKUP/k8s-platform/scripts/ci-helmfile.sh and NOW/k8s-platform/scripts/ci-helmfile.sh differ
+Files BACKUP/k8s-platform/scripts/e2e.sh and NOW/k8s-platform/scripts/e2e.sh differ
+Files BACKUP/k8s-platform/scripts/validate-repo.sh and NOW/k8s-platform/scripts/validate-repo.sh differ
+Files BACKUP/k8s-platform/scripts/verify-chart.sh and NOW/k8s-platform/scripts/verify-chart.sh differ
+Files BACKUP/k8s-platform/scripts/verify.sh and NOW/k8s-platform/scripts/verify.sh differ
+Files BACKUP/k8s-platform-service/CODEOWNERS and NOW/k8s-platform-service/CODEOWNERS differ
+
+## protected files identical to backup (expect all 'same')
+same     k8s-platform/ci/templates/deploy-helmfile.yml
+same     k8s-cluster-infra/rbac/prod.yaml
+same     k8s-cluster-infra/rbac/platform-rbac.yaml.gotmpl
+same     k8s-cluster-infra/rbac/platform-vap.yaml.gotmpl
+same     k8s-deploy/deploy/prod/orders-api/values.yaml
+same     k8s-deploy/environments/prod.yaml
+same     k8s-platform/charts/universal-app/templates/_helpers.tpl
+same     k8s-platform/helmfile.yaml.gotmpl
+same     k8s-platform/ci/k8s-deploy.gitlab-ci.yml
+
+## kubectl/helm/helmfile commands that target a cluster: none were run (see validation-summary.md)

@@ -1,0 +1,63 @@
+# CI TEMPLATE (k8s-platform): offline validation of a consumer repository (k8s-cluster-infra, k8s-deploy,
+# k8s-platform-service). Include it from the repo's .gitlab-ci.yml at a pinned k8s-platform tag:
+#   include:
+#     - project: CHANGEME-gitlab-group/k8s-platform
+#       ref: v4.1.0
+#       file: ci/templates/validate.yml
+#       inputs: {platform_ref: v4.1.0}
+# Jobs: validate:dev|staging|prod -> scripts/validate-repo.sh --strict (yamllint, sops, schema, template, kubeconform,
+# Kyverno policy). No cloud credential, no cluster, no SOPS decrypt (D18): an env with SOPS secrets is SKIPPED in
+# render steps, which --strict turns into FAIL — repos with secrets add VALIDATE_DECRYPT in a job that has decrypt
+# rights (default branch only). The prod placeholder gate runs in deploy-helmfile.yml, not on every MR.
+# Rendered manifests are kept as artifacts (.validate/rendered/) for ci/templates/security-scan.yml.
+spec:
+  inputs:
+    platform_project:
+      default: CHANGEME-gitlab-group/k8s-platform
+    platform_ref:
+      description: k8s-platform tag; MUST equal the include ref (never a branch)
+      regex: ^v[0-9]+\.[0-9]+\.[0-9]+$
+    deploy_image:
+      description: Helm 3 + helmfile v1 + yq + kubeconform + kyverno (>=1.20) + yamllint + helm-diff/helm-secrets, pinned by digest
+      default: CHANGEME-helmfile-helm3-image@sha256:CHANGEME-digest
+    stage:
+      default: validate
+---
+.kp-validate:
+  stage: $[[ inputs.stage ]]
+  image:
+    name: $[[ inputs.deploy_image ]]
+    entrypoint: [""]
+  interruptible: true
+  needs: []
+  variables:
+    PLATFORM_DIR: "$CI_BUILDS_DIR/k8s-platform"
+  before_script:
+    # k8s-platform at the pinned tag; CI_JOB_TOKEN needs read access (k8s-platform > Settings > CI/CD > Job token allowlist).
+    - rm -rf "$PLATFORM_DIR"
+    - git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$[[ inputs.platform_ref ]]" "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/$[[ inputs.platform_project ]].git" "$PLATFORM_DIR"
+    # universal-app is pulled from the GitLab OCI registry of k8s-platform (decision D2).
+    - printf '%s' "$CI_JOB_TOKEN" | helm registry login "$CI_REGISTRY" --username gitlab-ci-token --password-stdin
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - .validate/rendered/
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+validate:dev:
+  extends: .kp-validate
+  script:
+    - '"$PLATFORM_DIR/scripts/validate-repo.sh" --strict --only yamllint,sops,schema,placeholders,template,kubeconform,policy dev'
+
+validate:staging:
+  extends: .kp-validate
+  script:
+    - '"$PLATFORM_DIR/scripts/validate-repo.sh" --strict --only schema,placeholders,template,kubeconform,policy staging'
+
+validate:prod:
+  extends: .kp-validate
+  script:
+    - '"$PLATFORM_DIR/scripts/validate-repo.sh" --strict --only schema,template,kubeconform,policy prod'

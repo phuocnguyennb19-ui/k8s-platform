@@ -1,0 +1,1510 @@
+diff -ruN snapshots-p/P1/docs/CHART.md snapshots-p/P2/docs/CHART.md
+--- snapshots-p/P1/docs/CHART.md	2026-12-01 14:45:32
++++ snapshots-p/P2/docs/CHART.md	2026-12-01 15:46:36
+@@ -91,6 +91,7 @@
+ bash charts/universal-app/tests/validate.sh                  # lint + render 1.30.0/1.30.14/1.37.3 + ca lỗi, offline
+ bash charts/universal-app/tests/validate.sh 1.30.0           # chỉ một version Kubernetes
+ bash tests/second-layer/run.sh dev staging                   # lớp chặn thứ hai: Kyverno CI, RBAC, VAP kp-boundary (D65)
++bash tests/policy-admission/run.sh                           # policy/kyverno trên API server thật (kind + Kyverno 1.20; D67)
+ bash scripts/e2e.sh --offline-only --envs dev,staging        # e2e phần offline, không đụng prod
+ RENDER_OUT=.verify/chart/rendered bash charts/universal-app/tests/validate.sh   # giữ render 1.30.0 cho kubeconform
+ VERIFY_NETWORK=1 scripts/verify-chart.sh --only kubeconform
+diff -ruN snapshots-p/P1/docs/DECISIONS.md snapshots-p/P2/docs/DECISIONS.md
+--- snapshots-p/P1/docs/DECISIONS.md	2026-12-01 14:45:32
++++ snapshots-p/P2/docs/DECISIONS.md	2026-12-01 15:46:36
+@@ -646,3 +646,49 @@
+   resolve được include).
+ - **Rollback**: khôi phục từ `~/backups/kubernetes-2026-11-30-remediation/` (bản sao trước remediation, không có git) hoặc đảo
+   từng mục theo diff ở `kubernetes/docs/remediation/evidence/diff/`.
++
++## D67. Hoàn tất universal-app 2.1.0 và policy Kyverno chạy được ở admission (yêu cầu người dùng, 2026-12-01)
++
++- **Bối cảnh**: kiểm runtime trên kp-p31-disposable (`.review/fix-deploy-2.1/FU-REPORT.md`) cho thấy bốn điều.
++  - `disallow-node-pinning` chặn **mọi** workload ở admission (P-1). Lý do: API server điền `schedulerName: default-scheduler`;
++    rule cũng match Pod UPDATE, mà Pod đã lên lịch luôn có `nodeName`, nên Job treo vì controller không gỡ được finalizer.
++  - 7 policy không có phạm vi namespace (P-2).
++  - Example của chart không đạt policy (C-1).
++  - Chart vẫn render image `latest` (C-2).
++- **Quyết định**:
++  1. Chart 2.1.0 (chưa publish, giữ số version):
++     - `image.tag` `latest` (mọi kiểu chữ) hoặc rỗng/trắng fail nếu không có `image.digest`.
++     - Image chuỗi của init container/sidecar phải có tag khác `latest` hoặc `@sha256:`.
++     - Mọi example đạt `policy/kyverno`.
++     - `tests/validate.sh` bước 5 chạy `kyverno apply` trên mọi example và version.
++     - Tài liệu ghi rõ `resources` và probe không kế thừa từ `deployment`.
++  2. `policy/kyverno` (sửa sau khi rà cả 7 policy theo hai lớp lỗi chỉ có ở admission):
++     - `disallow-node-pinning`: cho phép `schedulerName` vắng hoặc `default-scheduler`; Pod chỉ kiểm ở CREATE; tắt
++       background.
++     - `require-resources-and-probes`: thêm DaemonSet (resources và readinessProbe; chart hỗ trợ DaemonSet từ 2.0.0).
++     - `require-pinned-images`: so `latest` không phân biệt hoa thường.
++     - Mọi policy (trừ `disallow-cluster-scoped`) bỏ qua object có `deletionTimestamp`, để UPDATE gỡ finalizer không bị
++       chặn.
++     - Autogen tắt tường minh ở các policy match Pod/controller.
++  3. Phạm vi (FU-11): biến `inScope` dựa trên `namespaceObject`. Policy chỉ áp ở namespace có `app.kubernetes.io/part-of` ∈
++     {`k8s-deploy`, `k8s-platform-service`}; khi `namespaceObject` null (CLI offline, object cấp cluster) thì vẫn áp.
++     - **Không dùng `matchConstraints.namespaceSelector`**: kyverno CLI 1.20 bỏ qua HẲN policy có namespaceSelector khi không có
++       `--values-file` (0 pass, 0 fail), tức step `policy:<env>` của `validate-repo.sh` sẽ im lặng thành no-op.
++     - Gồm cả `k8s-platform-service`, như danh sách consumer của VAP `kp-pod-security`.
++  4. `disallow-cluster-scoped` là **chỉ-CI** (`evaluation.admission/background.enabled: false`). Ở admission không gắn được
++     object cấp cluster với release, nên policy sẽ chặn hạ tầng và bootstrap. Ranh giới trên cluster là RBAC + VAP
++     `kp-boundary-<repo>`.
++  5. `disallow-admin-bindings` áp ClusterRoleBinding **toàn cluster** (cố ý): không danh tính nào của platform cần bind
++     `cluster-admin`/`admin`/`edit` bằng ClusterRoleBinding.
++  6. Test admission thật `tests/policy-admission/` (kind, Kyverno chart 3.10.0 = v1.20.0) gồm ca âm, ca phạm vi và ca dương
++     với controller thật (Job/finalizer, CronJob, rollout, scale, Pod UPDATE). **Chưa chạy đạt lần nào (2026-12-01)**: cả 4
++     lần đều BLOCKED trước bước kiểm, do cài Kyverno hết hạn trên máy quá tải CPU, kèm lỗi script đã sửa. Hành vi của
++     policy mới ở admission vì vậy **chưa được kiểm chứng**. Chỉ có bằng chứng offline (CLI) và bằng chứng bản sửa
++     `disallow-node-pinning` tương đương trên kp-p31-disposable (`.review/fix-deploy-2.1/FU-REPORT.md`).
++- **Hệ quả**:
++  - Values có DaemonSet thiếu resources/readinessProbe, hoặc image `latest`/không tag, giờ fail (DaemonSet: lúc CI/admission;
++    image: lúc render). Consumer hiện có không bị ảnh hưởng (render dev/staging giống hệt baseline).
++  - CI offline vẫn đánh giá mọi object như trước.
++  - Cluster muốn chạy policy ở admission cần Kyverno ≥ 1.20 và namespace app có nhãn `part-of`. Nhãn này chỉ được VAP
++    `kp-boundary-<repo>` bảo vệ; nhãn PSA thì chưa được bảo vệ (followup).
++- **Rollback**: `.review/fix-deploy-2.1/backup-p/` và `steps/P*.patch` (theo `steps/ORDER-P`).
+diff -ruN snapshots-p/P1/kyverno/disallow-admin-bindings.yaml snapshots-p/P2/kyverno/disallow-admin-bindings.yaml
+--- snapshots-p/P1/kyverno/disallow-admin-bindings.yaml	2026-11-20 09:28:52
++++ snapshots-p/P2/kyverno/disallow-admin-bindings.yaml	2026-12-01 15:02:43
+@@ -1,4 +1,7 @@
+ # SEC-03: không bind ClusterRole quyền rộng (cluster-admin, admin, edit) từ repo consumer.
++# Phạm vi (FU-11): RoleBinding chỉ ở namespace app; ClusterRoleBinding là object cấp cluster nên áp TOÀN cluster (cố ý:
++# không danh tính nào của platform, kể cả hạ tầng, cần bind ba role này bằng ClusterRoleBinding; danh tính deploy app
++# không có quyền tạo ClusterRoleBinding). roleRef bất biến nên UPDATE không đổi kết quả.
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -12,7 +15,23 @@
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [rolebindings, clusterrolebindings]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
+   validationActions: [Deny]
++  variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+   validations:
+-    - expression: "!(object.roleRef.name in ['cluster-admin', 'admin', 'edit'])"
++    - expression: "!variables.inScope || !(object.roleRef.name in ['cluster-admin', 'admin', 'edit'])"
+       messageExpression: "object.kind + '/' + object.metadata.name + ' bind ' + object.roleRef.name"
+diff -ruN snapshots-p/P1/kyverno/disallow-cluster-scoped.yaml snapshots-p/P2/kyverno/disallow-cluster-scoped.yaml
+--- snapshots-p/P1/kyverno/disallow-cluster-scoped.yaml	2026-11-20 09:28:52
++++ snapshots-p/P2/kyverno/disallow-cluster-scoped.yaml	2026-12-01 15:02:43
+@@ -1,7 +1,13 @@
+ # SEC-03 (repo consumer): release app/service không được tạo object cấp cluster. Namespace của repo consumer chỉ do
+ # release namespaces-<repo> tạo; scripts/validate-repo.sh không chạy policy này trên release namespaces-*.
+ # Ngoại lệ: policies/cluster-scoped-allowlist.yaml của repo (validate-repo.sh sinh PolicyException).
+-# Kyverno >= 1.20: chỉ còn policies.kyverno.io (CEL); kyverno.io/v1 ClusterPolicy không còn được thực thi.
++# Kyverno >= 1.20: chỉ còn policies.kyverno.io (CEL); kyverno.io/v1 ClusterPolicy không còn được thực thi từ 1.20.
++#
++# CHỈ CI (FU-11, 2026-12-01): ở admission, object cấp cluster không gắn được với release/repo nào, nên policy này sẽ chặn
++# mọi ClusterRole/Namespace/IngressClass... của hạ tầng và của chính bootstrap, kể cả UPDATE do controller (aggregation
++# của ClusterRole admin/edit/view). Trên cluster, ranh giới thật là RBAC (danh tính deploy app không có quyền tạo object
++# cấp cluster ngoài Namespace) + VAP kp-boundary-<repo> (Namespace phải mang nhãn part-of của repo). evaluation tắt
++# admission và background; kyverno CLI (CI) vẫn đánh giá policy như trước.
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -9,6 +15,11 @@
+   annotations:
+     policies.kyverno.io/severity: high
+ spec:
++  evaluation:
++    admission:
++      enabled: false
++    background:
++      enabled: false
+   matchConstraints:
+     resourceRules:
+       - apiGroups: ["*"]
+diff -ruN snapshots-p/P1/kyverno/disallow-node-pinning.yaml snapshots-p/P2/kyverno/disallow-node-pinning.yaml
+--- snapshots-p/P1/kyverno/disallow-node-pinning.yaml	2026-11-27 16:06:25
++++ snapshots-p/P2/kyverno/disallow-node-pinning.yaml	2026-12-01 15:02:43
+@@ -2,6 +2,11 @@
+ # nodeSelector, affinity và taint NoSchedule; schedulerName giao pod cho scheduler khác. Universal-app không còn đường
+ # nào đặt hai field này (extraPodSpec allowlist), policy này chặn mọi nguồn khác trong manifest đã render (chart khác,
+ # extraObjects của chart khác). Kiểm pod spec của Pod và mọi controller (template / jobTemplate), như disallow-privileged-pods.
++#
++# Admission (P-1, FU-REPORT 2026-12-01; chứng minh trên kp-p31-disposable):
++#   (a) API server điền mặc định schedulerName: default-scheduler TRƯỚC webhook → cho phép giá trị đó (và khi vắng).
++#   (b) Pod đã được scheduler gán có nodeName; Job controller gỡ finalizer bằng Pod UPDATE → Pod chỉ kiểm ở CREATE.
++#   (c) Background scan thấy nodeName trên mọi Pod đang chạy → tắt background (CI dùng kyverno CLI, không bị ảnh hưởng).
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -9,11 +14,14 @@
+   annotations:
+     policies.kyverno.io/severity: high
+ spec:
++  evaluation:
++    background:
++      enabled: false
+   matchConstraints:
+     resourceRules:
+       - apiGroups: [""]
+         apiVersions: [v1]
+-        operations: [CREATE, UPDATE]
++        operations: [CREATE]          # P-1(b): Pod đã lên lịch luôn có nodeName; Pod UPDATE (gỡ finalizer Job) bị chặn
+         resources: [pods]
+       - apiGroups: [apps]
+         apiVersions: [v1]
+@@ -23,12 +31,35 @@
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [jobs, cronjobs]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
++  # Rule cho controller viết tường minh ở matchConstraints; tắt autogen để Kyverno không sinh thêm rule trùng
++  # (status.autogen rỗng trên Kyverno 1.20, khóa lại cho các bản sau).
++  autogen:
++    podControllers:
++      controllers: []
+   validationActions: [Deny]
+   variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+     - name: spec
+       expression: >-
+         object.kind == 'Pod' ? object.spec :
+         (object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec)
+   validations:
+-    - expression: "!has(variables.spec.nodeName) && !has(variables.spec.schedulerName)"
++    - expression: >-
++        !variables.inScope ||
++        (!has(variables.spec.nodeName) &&
++        variables.spec.?schedulerName.orValue('default-scheduler') == 'default-scheduler')
+       messageExpression: "object.kind + '/' + object.metadata.name + ': nodeName/schedulerName không được đặt (bỏ qua scheduler, nodeSelector, taint)'"
+diff -ruN snapshots-p/P1/kyverno/disallow-privileged-pods.yaml snapshots-p/P2/kyverno/disallow-privileged-pods.yaml
+--- snapshots-p/P1/kyverno/disallow-privileged-pods.yaml	2026-11-20 09:28:52
++++ snapshots-p/P2/kyverno/disallow-privileged-pods.yaml	2026-12-01 15:02:43
+@@ -1,5 +1,8 @@
+ # AUDIT F-05 (thay step_policy bash của verify.sh cho layout 4 repo): pod của repo consumer không dùng host namespace,
+ # hostPath, privileged hay allowPrivilegeEscalation. Kiểm pod spec của Pod và mọi controller (template / jobTemplate).
++# Admission (2026-12-01): không field nào ở đây được API server điền mặc định thành giá trị vi phạm (hostNetwork/hostPID/
++# hostIPC mặc định false, privileged/allowPrivilegeEscalation không được điền); các field này bất biến trên Pod, nên
++# Pod UPDATE do controller (finalizer, label) không đổi kết quả.
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -21,8 +24,28 @@
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [jobs, cronjobs]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
++  # Rule cho controller viết tường minh ở matchConstraints; tắt autogen để Kyverno không sinh thêm rule trùng
++  # (status.autogen rỗng trên Kyverno 1.20, khóa lại cho các bản sau).
++  autogen:
++    podControllers:
++      controllers: []
+   validationActions: [Deny]
+   variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+     - name: spec
+       expression: >-
+         object.kind == 'Pod' ? object.spec :
+@@ -31,12 +54,14 @@
+       expression: variables.spec.containers + variables.spec.?initContainers.orValue([])
+   validations:
+     - expression: >-
+-        !variables.spec.?hostNetwork.orValue(false) && !variables.spec.?hostPID.orValue(false) &&
+-        !variables.spec.?hostIPC.orValue(false)
++        !variables.inScope ||
++        (!variables.spec.?hostNetwork.orValue(false) && !variables.spec.?hostPID.orValue(false) &&
++        !variables.spec.?hostIPC.orValue(false))
+       messageExpression: "object.kind + '/' + object.metadata.name + ': hostNetwork/hostPID/hostIPC không được bật'"
+-    - expression: "variables.spec.?volumes.orValue([]).all(v, !has(v.hostPath))"
++    - expression: "!variables.inScope || variables.spec.?volumes.orValue([]).all(v, !has(v.hostPath))"
+       messageExpression: "object.kind + '/' + object.metadata.name + ': volume hostPath không được dùng'"
+     - expression: >-
++        !variables.inScope ||
+         variables.containers.all(c, !c.?securityContext.?privileged.orValue(false) &&
+         !c.?securityContext.?allowPrivilegeEscalation.orValue(false))
+       messageExpression: "object.kind + '/' + object.metadata.name + ': container privileged hoặc allowPrivilegeEscalation'"
+diff -ruN snapshots-p/P1/kyverno/disallow-service-externalips.yaml snapshots-p/P2/kyverno/disallow-service-externalips.yaml
+--- snapshots-p/P1/kyverno/disallow-service-externalips.yaml	2026-11-27 16:06:25
++++ snapshots-p/P2/kyverno/disallow-service-externalips.yaml	2026-12-01 15:02:43
+@@ -1,6 +1,7 @@
+ # Chart 2.0.0 (D64/D65): Service của repo consumer không dùng spec.externalIPs (CVE-2020-8554: ai tạo được Service có
+ # externalIPs là chặn được traffic tới IP đó trong cluster). Universal-app từ chối externalIPs ở Service của chart và ở
+ # extraObjects; policy này chặn mọi nguồn khác trong manifest đã render. Kiểu Service không bị giới hạn ở đây.
++# Admission (2026-12-01): externalIPs không được điền mặc định; status (IP LoadBalancer) là subresource, không match.
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -14,7 +15,23 @@
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [services]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
+   validationActions: [Deny]
++  variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+   validations:
+-    - expression: "!has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0"
++    - expression: "!variables.inScope || !has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0"
+       messageExpression: "'Service/' + object.metadata.name + ': spec.externalIPs không được dùng (CVE-2020-8554); dùng LoadBalancer, Ingress hoặc HTTPRoute'"
+diff -ruN snapshots-p/P1/kyverno/require-pinned-images.yaml snapshots-p/P2/kyverno/require-pinned-images.yaml
+--- snapshots-p/P1/kyverno/require-pinned-images.yaml	2026-11-20 09:28:52
++++ snapshots-p/P2/kyverno/require-pinned-images.yaml	2026-12-01 15:02:43
+@@ -1,4 +1,7 @@
+ # Image phải pin tag cụ thể hoặc digest; không `latest`, không thiếu tag (global §4: no latest for deployed images).
++# Không bắt buộc digest: digest bắt buộc ở prod do helmfile k8s-deploy (environments/<env>.yaml images.requireDigest).
++# 2026-12-01: so `latest` không phân biệt hoa thường (P-5: `:LATEST` lọt qua). Admission: image không bị điền mặc định
++# (imagePullPolicy thì có, không ảnh hưởng rule này).
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -20,8 +23,28 @@
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [jobs, cronjobs]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
++  # Rule cho controller viết tường minh ở matchConstraints; tắt autogen để Kyverno không sinh thêm rule trùng
++  # (status.autogen rỗng trên Kyverno 1.20, khóa lại cho các bản sau).
++  autogen:
++    podControllers:
++      controllers: []
+   validationActions: [Deny]
+   variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+     - name: spec
+       expression: >-
+         object.kind == 'Pod' ? object.spec :
+@@ -30,6 +53,7 @@
+       expression: variables.spec.containers + variables.spec.?initContainers.orValue([])
+   validations:
+     - expression: >-
++        !variables.inScope ||
+         variables.containers.all(c, c.image.contains('@') ||
+-        (c.image.split('/')[c.image.split('/').size() - 1].contains(':') && !c.image.endsWith(':latest')))
++        (c.image.split('/')[c.image.split('/').size() - 1].contains(':') && !c.image.lowerAscii().endsWith(':latest')))
+       messageExpression: "object.kind + '/' + object.metadata.name + ': image phải có tag cụ thể (không latest) hoặc digest'"
+diff -ruN snapshots-p/P1/kyverno/require-resources-and-probes.yaml snapshots-p/P2/kyverno/require-resources-and-probes.yaml
+--- snapshots-p/P1/kyverno/require-resources-and-probes.yaml	2026-11-30 09:37:31
++++ snapshots-p/P2/kyverno/require-resources-and-probes.yaml	2026-12-01 15:02:43
+@@ -1,8 +1,11 @@
+ # F-21 (2026-11-30): workload của app phải khai báo tài nguyên và readiness, vì chart universal-app không có mặc định cho
+ # chúng (một values thiếu sẽ render pod BestEffort, không probe) và namespace app không có LimitRange.
+ #   mọi container chính và sidecar (containers[]): requests.cpu, requests.memory, limits.memory
+-#   Deployment/StatefulSet: container chính `app` có readinessProbe (Job/CronJob chạy xong là dừng: không cần)
+-# Init container: không bắt buộc (chạy tuần tự trước app). CI-only (scripts/validate-repo.sh step policy), như các policy khác.
++#   Deployment/StatefulSet/DaemonSet: container chính `app` có readinessProbe (Job/CronJob chạy xong là dừng: không cần)
++# Init container: không bắt buộc (chạy tuần tự trước app). CI (scripts/validate-repo.sh step policy) và admission.
++# 2026-12-01: thêm DaemonSet (chart hỗ trợ deployment.kind: DaemonSet từ 2.0.0 nhưng policy bỏ sót). Policy không
++# match Pod: Pod của Job/CronJob (và mọi Pod do controller tạo) không bị kiểm ở đây; autogen tắt để Kyverno không sinh
++# rule Pod từ rule controller. resources/readinessProbe không bị API server điền mặc định.
+ apiVersion: policies.kyverno.io/v1
+ kind: ValidatingPolicy
+ metadata:
+@@ -15,18 +18,39 @@
+       - apiGroups: [apps]
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+-        resources: [deployments, statefulsets]
++        resources: [deployments, statefulsets, daemonsets]
+       - apiGroups: [batch]
+         apiVersions: [v1]
+         operations: [CREATE, UPDATE]
+         resources: [jobs, cronjobs]
++  # Object đang bị xóa (có deletionTimestamp): controller/GC chỉ còn gỡ finalizer bằng UPDATE; chặn ở đây làm việc xóa
++  # treo (lỗi cùng loại P-1, FU-REPORT). Chỉ đọc `object`, nên dùng được trong matchConditions.
++  matchConditions:
++    - name: not-being-deleted
++      expression: "!has(object.metadata.deletionTimestamp)"
++  # Rule cho controller viết tường minh ở matchConstraints; tắt autogen để Kyverno không sinh thêm rule trùng
++  # (status.autogen rỗng trên Kyverno 1.20, khóa lại cho các bản sau).
++  autogen:
++    podControllers:
++      controllers: []
+   validationActions: [Deny]
+   variables:
++    # Phạm vi (FU-11, 2026-12-01): chỉ namespace app, nhãn app.kubernetes.io/part-of do namespaces-apps/namespaces-services
++    # gắn (VAP kp-boundary-<repo> cấm danh tính deploy gỡ/đổi nhãn này). namespaceObject = null khi chạy offline (kyverno
++    # CLI ở CI) và với object cấp cluster, nên CI vẫn kiểm mọi object đã render như trước. Không dùng
++    # matchConstraints.namespaceSelector: kyverno CLI bỏ qua HẲN policy có namespaceSelector khi không có --values-file
++    # (0 pass, 0 fail), tức step policy của validate-repo.sh sẽ thành no-op (docs/DECISIONS.md D67).
++    - name: inScope
++      expression: >-
++        namespaceObject == null ||
++        (has(namespaceObject.metadata.labels) && 'app.kubernetes.io/part-of' in namespaceObject.metadata.labels &&
++        namespaceObject.metadata.labels['app.kubernetes.io/part-of'] in ['k8s-deploy', 'k8s-platform-service'])
+     - name: spec
+       expression: >-
+         object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec : object.spec.template.spec
+   validations:
+     - expression: >-
++        !variables.inScope ||
+         variables.spec.containers.all(c,
+         has(c.resources) && has(c.resources.requests) && 'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+         has(c.resources.limits) && 'memory' in c.resources.limits)
+@@ -34,6 +58,7 @@
+         object.kind + '/' + object.metadata.name +
+         ': mọi container cần resources.requests.cpu, resources.requests.memory và resources.limits.memory'
+     - expression: >-
+-        !(object.kind in ['Deployment', 'StatefulSet']) ||
++        !variables.inScope ||
++        !(object.kind in ['Deployment', 'StatefulSet', 'DaemonSet']) ||
+         variables.spec.containers.all(c, c.name != 'app' || has(c.readinessProbe))
+       messageExpression: "object.kind + '/' + object.metadata.name + ': container app cần readinessProbe'"
+diff -ruN snapshots-p/P1/policy-admission/README.md snapshots-p/P2/policy-admission/README.md
+--- snapshots-p/P1/policy-admission/README.md	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/README.md	2026-12-01 15:46:31
+@@ -0,0 +1,57 @@
++# tests/policy-admission — kiểm `policy/kyverno` trên API server thật
++
++`kyverno apply` offline (CI, `scripts/validate-repo.sh` step `policy`) chỉ thấy manifest đã render. Nó không thấy ba thứ chỉ
++có ở admission:
++
++- field do API server điền mặc định (ví dụ `schedulerName: default-scheduler`);
++- object do controller tạo hoặc sửa: ReplicaSet, Pod đã lên lịch (có `nodeName`), UPDATE gỡ finalizer của Job;
++- phạm vi theo nhãn namespace (`namespaceObject`).
++
++Lỗi P-1 của `disallow-node-pinning` (FU-REPORT 2026-12-01) qua được offline nhưng chặn mọi workload ở admission. Test
++này dựng cluster kind, cài Kyverno đúng version platform yêu cầu, áp `policy/kyverno/` nguyên văn rồi chạy các ca bên
++dưới.
++
++```bash
++bash tests/policy-admission/run.sh                 # tạo kind kp-policy-admission, chạy, xóa cluster
++KEEP=1 bash tests/policy-admission/run.sh          # giữ cluster để xem (in KUBECONFIG ở cuối)
++REUSE=1 KEEP=1 bash tests/policy-admission/run.sh  # chạy lại trên cluster đã có
++CLUSTER=<tên> NODE_IMAGE=<image> KYVERNO_CHART_VERSION=<v> OUT_DIR=<dir> ...
++```
++
++Exit 0 = mọi ca PASS, 1 = có ca FAIL, 2 = BLOCKED (thiếu tool, cluster không phải local, UID kube-system đổi, release
++Kyverno có sẵn ở trạng thái khác `deployed`).
++
++**Trạng thái (2026-12-01): chưa chạy đạt lần nào.** Bốn lần chạy trên laptop đều BLOCKED trước bước kiểm: cài Kyverno
++hết hạn khi Docker Desktop quá tải CPU (bốn cluster cùng chạy), kèm hai lỗi script đã sửa. Lần chạy đầu tiên nên dùng
++máy hoặc runner rảnh tài nguyên, trên cluster mới tinh (không `REUSE`).
++
++Cần: `kind`, `docker`, `kubectl`, `helm`, `kyverno` (CLI ≥ 1.20), `yq`, `jq`, và mạng tới
++`kyverno.github.io`, `ghcr.io`, Docker Hub (image `podinfo`, `busybox`). Script chỉ ghi lên cluster kind do chính nó tạo
++(hoặc `REUSE`), với kubeconfig riêng trong `OUT_DIR`. Trước mỗi lệnh ghi, nó kiểm UID của `kube-system`.
++
++## Ca kiểm
++
++| Nhóm | Nội dung | Đạt khi |
++|---|---|---|
++| `offline` | 16 ca âm và 1 ca CI-only, qua `kyverno apply` | policy ghi trong annotation `policy-admission.kp/expect` fail |
++| `denied` | 16 ca âm (`cases/negative/`), `create --dry-run=server` vào `pa-app` (nhãn `part-of=k8s-deploy`, PSA restricted). Mỗi ca hợp lệ ở mọi điểm khác, chỉ vi phạm đúng một policy: privileged, hostPath, hostNetwork, nodeName (template và Pod), schedulerName lạ, image `latest`/`LATEST`/không tag, thiếu resources, thiếu readinessProbe (Deployment, DaemonSet), CronJob thiếu resources, Service `externalIPs`, RoleBinding `admin`, ClusterRoleBinding `cluster-admin` | bị từ chối bởi đúng policy đó |
++| `scope` | `cases/scope/` vào `pa-other` (không có nhãn `part-of`): object vi phạm nhiều policy; `cases/ci-only/`: ClusterRole | được nhận. Policy app chỉ áp cho namespace app; `disallow-cluster-scoped` chỉ chạy ở CI |
++| `positive` | render thật của chart từ `examples/` (01 Deployment, 12 StatefulSet, 13 DaemonSet, 07 Job gồm hook pre/post-install, 06 CronJob) với overlay `runnable/` (chỉ đổi image công khai, lệnh và đường probe để chạy được); rolling update qua `helm upgrade`; scale 1 → 3 → 1; UPDATE một Pod đã lên lịch | Ready; Job/hook Complete, hook bị xóa theo `hook-delete-policy`, không Pod nào còn finalizer, uninstall không để lại Job/Pod; CronJob chạy ít nhất một lần và Complete; rollout xong; label lên Pod được nhận |
++
++Kết quả: `OUT_DIR/results.tsv`, mỗi dòng gồm nhóm, ca, PASS/FAIL và chi tiết. Log cài và log helm nằm cùng thư mục.
++
++## Thêm ca
++
++- **Ca âm**: thêm một object vào `cases/negative/`. Object phải hợp lệ ở mọi điểm khác (PSA restricted, các policy
++  còn lại), kèm annotation `policy-admission.kp/expect: <tên policy>`.
++- **Policy mới**: thêm ít nhất một ca âm. Nếu policy có lý do chạy ở admission, thêm ca dương có controller thật
++  (Job, CronJob, rollout).
++
++## Đề xuất CI (chưa nối, `ci/` ngoài phạm vi)
++
++Job `policy-admission` trong `ci/templates/validate.yml` (hoặc `verify-chart`):
++- chạy khi đổi `policy/kyverno/**`, `charts/universal-app/**` hoặc `tests/policy-admission/**`;
++- runner có Docker (kind), image pin digest có `kind`, `kubectl`, `helm`, `kyverno` ≥ 1.20, `yq`, `jq`;
++- lệnh `bash tests/policy-admission/run.sh`, artifact `OUT_DIR`.
++
++Chi tiết ở FINAL-REPORT (`.review/fix-deploy-2.1/FINAL-REPORT.md`, followups).
+diff -ruN snapshots-p/P1/policy-admission/cases/ci-only/clusterrole.yaml snapshots-p/P2/policy-admission/cases/ci-only/clusterrole.yaml
+--- snapshots-p/P1/policy-admission/cases/ci-only/clusterrole.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/ci-only/clusterrole.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,8 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRole
++metadata:
++  name: ci-only-clusterrole
++  annotations:
++    policy-admission.kp/expect: disallow-cluster-scoped
++    policy-admission.kp/case: 'ClusterRole: denied offline (CI), accepted at admission (admission disabled on purpose)'
++rules: []
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/clusterrolebinding-cluster-admin.yaml snapshots-p/P2/policy-admission/cases/negative/clusterrolebinding-cluster-admin.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/clusterrolebinding-cluster-admin.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/clusterrolebinding-cluster-admin.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,15 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: ClusterRoleBinding
++metadata:
++  name: neg-cluster-admin
++  annotations:
++    policy-admission.kp/expect: disallow-admin-bindings
++    policy-admission.kp/case: ClusterRoleBinding to cluster-admin (cluster-wide on purpose)
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: cluster-admin
++subjects:
++  - kind: ServiceAccount
++    name: default
++    namespace: pa-app
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/cronjob-no-resources.yaml snapshots-p/P2/policy-admission/cases/negative/cronjob-no-resources.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/cronjob-no-resources.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/cronjob-no-resources.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,31 @@
++apiVersion: batch/v1
++kind: CronJob
++metadata:
++  name: neg-cron-no-resources
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-resources-and-probes
++    policy-admission.kp/case: CronJob without resources
++spec:
++  schedule: 0 1 * * *
++  jobTemplate:
++    spec:
++      template:
++        spec:
++          restartPolicy: Never
++          securityContext:
++            runAsNonRoot: true
++            runAsUser: 10001
++            seccompProfile:
++              type: RuntimeDefault
++          containers:
++            - name: app
++              image: busybox:1.37.0
++              command:
++                - sleep
++                - "3600"
++              securityContext:
++                allowPrivilegeEscalation: false
++                capabilities:
++                  drop:
++                    - ALL
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/ds-no-readiness.yaml snapshots-p/P2/policy-admission/cases/negative/ds-no-readiness.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/ds-no-readiness.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/ds-no-readiness.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,39 @@
++apiVersion: apps/v1
++kind: DaemonSet
++metadata:
++  name: neg-ds-no-readiness
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-resources-and-probes
++    policy-admission.kp/case: DaemonSet without readinessProbe (new 2026-12-01)
++spec:
++  selector:
++    matchLabels:
++      app: neg-ds-no-readiness
++  template:
++    metadata:
++      labels:
++        app: neg-ds-no-readiness
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/hostnetwork.yaml snapshots-p/P2/policy-admission/cases/negative/hostnetwork.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/hostnetwork.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/hostnetwork.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,44 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-hostnetwork
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-privileged-pods
++    policy-admission.kp/case: hostNetwork
++spec:
++  selector:
++    matchLabels:
++      app: neg-hostnetwork
++  template:
++    metadata:
++      labels:
++        app: neg-hostnetwork
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
++      hostNetwork: true
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/hostpath.yaml snapshots-p/P2/policy-admission/cases/negative/hostpath.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/hostpath.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/hostpath.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,50 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-hostpath
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-privileged-pods
++    policy-admission.kp/case: hostPath volume
++spec:
++  selector:
++    matchLabels:
++      app: neg-hostpath
++  template:
++    metadata:
++      labels:
++        app: neg-hostpath
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
++          volumeMounts:
++            - name: h
++              mountPath: /h
++      volumes:
++        - name: h
++          hostPath:
++            path: /tmp
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/latest-upper.yaml snapshots-p/P2/policy-admission/cases/negative/latest-upper.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/latest-upper.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/latest-upper.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,43 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-latest-upper
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-pinned-images
++    policy-admission.kp/case: image tag LATEST (P-5)
++spec:
++  selector:
++    matchLabels:
++      app: neg-latest-upper
++  template:
++    metadata:
++      labels:
++        app: neg-latest-upper
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:LATEST
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/latest.yaml snapshots-p/P2/policy-admission/cases/negative/latest.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/latest.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/latest.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,43 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-latest
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-pinned-images
++    policy-admission.kp/case: image tag latest
++spec:
++  selector:
++    matchLabels:
++      app: neg-latest
++  template:
++    metadata:
++      labels:
++        app: neg-latest
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:latest
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/no-readiness.yaml snapshots-p/P2/policy-admission/cases/negative/no-readiness.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/no-readiness.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/no-readiness.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,39 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-no-readiness
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-resources-and-probes
++    policy-admission.kp/case: Deployment without readinessProbe
++spec:
++  selector:
++    matchLabels:
++      app: neg-no-readiness
++  template:
++    metadata:
++      labels:
++        app: neg-no-readiness
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/no-resources.yaml snapshots-p/P2/policy-admission/cases/negative/no-resources.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/no-resources.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/no-resources.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,37 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-no-resources
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-resources-and-probes
++    policy-admission.kp/case: Deployment without resources
++spec:
++  selector:
++    matchLabels:
++      app: neg-no-resources
++  template:
++    metadata:
++      labels:
++        app: neg-no-resources
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          readinessProbe:
++            exec:
++              command:
++                - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/nodename.yaml snapshots-p/P2/policy-admission/cases/negative/nodename.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/nodename.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/nodename.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,44 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-nodename
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-node-pinning
++    policy-admission.kp/case: nodeName on a template
++spec:
++  selector:
++    matchLabels:
++      app: neg-nodename
++  template:
++    metadata:
++      labels:
++        app: neg-nodename
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
++      nodeName: kp-node
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/pod-nodename.yaml snapshots-p/P2/policy-admission/cases/negative/pod-nodename.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/pod-nodename.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/pod-nodename.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,36 @@
++apiVersion: v1
++kind: Pod
++metadata:
++  name: neg-pod-nodename
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-node-pinning
++    policy-admission.kp/case: Pod created with nodeName
++spec:
++  securityContext:
++    runAsNonRoot: true
++    runAsUser: 10001
++    seccompProfile:
++      type: RuntimeDefault
++  nodeName: kp-node
++  containers:
++    - name: app
++      image: busybox:1.37.0
++      command:
++        - sleep
++        - "3600"
++      securityContext:
++        allowPrivilegeEscalation: false
++        capabilities:
++          drop:
++            - ALL
++      resources:
++        requests:
++          cpu: 10m
++          memory: 16Mi
++        limits:
++          memory: 32Mi
++      readinessProbe:
++        exec:
++          command:
++            - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/privileged.yaml snapshots-p/P2/policy-admission/cases/negative/privileged.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/privileged.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/privileged.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,40 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-privileged
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-privileged-pods
++    policy-admission.kp/case: container privileged
++spec:
++  selector:
++    matchLabels:
++      app: neg-privileged
++  template:
++    metadata:
++      labels:
++        app: neg-privileged
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            privileged: true
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/rolebinding-admin.yaml snapshots-p/P2/policy-admission/cases/negative/rolebinding-admin.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/rolebinding-admin.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/rolebinding-admin.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,16 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata:
++  name: neg-admin
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-admin-bindings
++    policy-admission.kp/case: RoleBinding to admin
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: admin
++subjects:
++  - kind: ServiceAccount
++    name: default
++    namespace: pa-app
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/schedulername.yaml snapshots-p/P2/policy-admission/cases/negative/schedulername.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/schedulername.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/schedulername.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,44 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-schedulername
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-node-pinning
++    policy-admission.kp/case: custom schedulerName
++spec:
++  selector:
++    matchLabels:
++      app: neg-schedulername
++  template:
++    metadata:
++      labels:
++        app: neg-schedulername
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:1.37.0
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
++      schedulerName: my-scheduler
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/service-externalips.yaml snapshots-p/P2/policy-admission/cases/negative/service-externalips.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/service-externalips.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/service-externalips.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,15 @@
++apiVersion: v1
++kind: Service
++metadata:
++  name: neg-externalips
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: disallow-service-externalips
++    policy-admission.kp/case: Service with externalIPs
++spec:
++  selector:
++    app: x
++  ports:
++    - port: 80
++  externalIPs:
++    - 203.0.113.10
+diff -ruN snapshots-p/P1/policy-admission/cases/negative/untagged.yaml snapshots-p/P2/policy-admission/cases/negative/untagged.yaml
+--- snapshots-p/P1/policy-admission/cases/negative/untagged.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/negative/untagged.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,43 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: neg-untagged
++  namespace: pa-app
++  annotations:
++    policy-admission.kp/expect: require-pinned-images
++    policy-admission.kp/case: image without tag, registry port
++spec:
++  selector:
++    matchLabels:
++      app: neg-untagged
++  template:
++    metadata:
++      labels:
++        app: neg-untagged
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: registry.example:5000/busybox
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop:
++                - ALL
++          resources:
++            requests:
++              cpu: 10m
++              memory: 16Mi
++            limits:
++              memory: 32Mi
++          readinessProbe:
++            exec:
++              command:
++                - "true"
+diff -ruN snapshots-p/P1/policy-admission/cases/scope/deployment-everything-wrong.yaml snapshots-p/P2/policy-admission/cases/scope/deployment-everything-wrong.yaml
+--- snapshots-p/P1/policy-admission/cases/scope/deployment-everything-wrong.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/scope/deployment-everything-wrong.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,32 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: scope-deploy
++  namespace: pa-other
++  annotations:
++    policy-admission.kp/expect: none
++    policy-admission.kp/case: privileged + hostNetwork + nodeName + latest + no resources/probe, namespace without part-of
++spec:
++  selector:
++    matchLabels:
++      app: scope-deploy
++  template:
++    metadata:
++      labels:
++        app: scope-deploy
++    spec:
++      securityContext:
++        runAsNonRoot: true
++        runAsUser: 10001
++        seccompProfile:
++          type: RuntimeDefault
++      containers:
++        - name: app
++          image: busybox:latest
++          command:
++            - sleep
++            - "3600"
++          securityContext:
++            privileged: true
++      hostNetwork: true
++      nodeName: kp-node
+diff -ruN snapshots-p/P1/policy-admission/cases/scope/rolebinding-admin.yaml snapshots-p/P2/policy-admission/cases/scope/rolebinding-admin.yaml
+--- snapshots-p/P1/policy-admission/cases/scope/rolebinding-admin.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/scope/rolebinding-admin.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,16 @@
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata:
++  name: scope-admin
++  namespace: pa-other
++  annotations:
++    policy-admission.kp/expect: none
++    policy-admission.kp/case: RoleBinding to admin, namespace without part-of
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: ClusterRole
++  name: admin
++subjects:
++  - kind: ServiceAccount
++    name: default
++    namespace: pa-other
+diff -ruN snapshots-p/P1/policy-admission/cases/scope/service-externalips.yaml snapshots-p/P2/policy-admission/cases/scope/service-externalips.yaml
+--- snapshots-p/P1/policy-admission/cases/scope/service-externalips.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/cases/scope/service-externalips.yaml	2026-12-01 14:49:29
+@@ -0,0 +1,15 @@
++apiVersion: v1
++kind: Service
++metadata:
++  name: scope-externalips
++  namespace: pa-other
++  annotations:
++    policy-admission.kp/expect: none
++    policy-admission.kp/case: Service externalIPs, namespace without part-of
++spec:
++  selector:
++    app: x
++  ports:
++    - port: 80
++  externalIPs:
++    - 203.0.113.10
+diff -ruN snapshots-p/P1/policy-admission/run.sh snapshots-p/P2/policy-admission/run.sh
+--- snapshots-p/P1/policy-admission/run.sh	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/run.sh	2026-12-01 15:46:18
+@@ -0,0 +1,229 @@
++#!/usr/bin/env bash
++# Admission test of policy/kyverno on a real API server (FINAL-REPORT P4, 2026-12-01). Catches what `kyverno apply`
++# offline cannot: API defaulting (schedulerName...), controller-made objects and UPDATEs (scheduled Pods, Job finalizers,
++# ReplicaSets), and the namespace scope of the policies. See README.md for the cases and how to read the result.
++#
++#   bash tests/policy-admission/run.sh            # create kind cluster kp-policy-admission, run, delete it
++#   KEEP=1 bash tests/policy-admission/run.sh     # keep the cluster afterwards (kubeconfig printed at the end)
++#   REUSE=1 ...                                   # reuse the cluster if it exists (Kyverno/policies re-applied)
++#
++# Exit 0 = every case PASS, 1 = a case FAILED, 2 = BLOCKED (missing tool, cluster not reachable, wrong cluster).
++# Writes only to the kind cluster it created (context kind-<CLUSTER>, its own kubeconfig); every write is preceded by a
++# check that kube-system still has the UID recorded when the cluster was created/reused.
++set -uo pipefail
++
++HERE="$(cd "$(dirname "$0")" && pwd)"
++PLATFORM="$(cd "${HERE}/../.." && pwd)"
++CHART="${PLATFORM}/charts/universal-app"
++POLICIES="${PLATFORM}/policy/kyverno"
++CLUSTER="${CLUSTER:-kp-policy-admission}"
++CTX="kind-${CLUSTER}"
++# Oldest Kubernetes the platform supports (chart kubeVersion >= 1.30, environments kubeVersion 1.30.0).
++NODE_IMAGE="${NODE_IMAGE:-kindest/node:v1.30.13@sha256:397209b3d947d154f6641f2d0ce8d473732bd91c87d9575ade99049aa33cd648}"
++# Kyverno >= 1.20 (ci/templates/validate.yml): chart 3.10.0 = Kyverno v1.20.0.
++KYVERNO_CHART_VERSION="${KYVERNO_CHART_VERSION:-3.10.0}"
++# First pull of the four Kyverno images from reg.kyverno.io took ~10 min on a laptop (2026-12-01): 10m was too short.
++KYVERNO_TIMEOUT="${KYVERNO_TIMEOUT:-20m}"
++OUT="${OUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/policy-admission.XXXXXX")}"
++mkdir -p "${OUT}"
++export KUBECONFIG="${OUT}/kubeconfig"
++APP_NS=pa-app        # labelled like an app namespace of namespaces-apps (part-of k8s-deploy, PSA restricted)
++OTHER_NS=pa-other    # no part-of label: the app policies must not apply
++RES="${OUT}/results.tsv"; : >"${RES}"
++fails=0
++
++log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
++result() { # group case PASS|FAIL detail
++  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >>"${RES}"
++  printf '%-5s %-10s %-38s %s\n' "$3" "$1" "$2" "$4"
++  [[ "$3" == PASS ]] || fails=$((fails + 1))
++}
++k() { kubectl --context "${CTX}" "$@"; }
++h() { helm --kube-context "${CTX}" "$@"; }
++
++for t in kind kubectl helm kyverno yq jq docker; do
++  command -v "$t" >/dev/null 2>&1 || { echo "BLOCKED: missing tool $t" >&2; exit 2; }
++done
++kv="$(kyverno version 2>/dev/null | sed -n 's/^Version: v\{0,1\}\([0-9]*\.[0-9]*\).*/\1/p')"
++[[ -n "$kv" && "$(printf '%s\n1.20\n' "$kv" | sort -V | head -1)" == "1.20" ]] || { echo "BLOCKED: kyverno CLI >= 1.20 required (got '${kv}')" >&2; exit 2; }
++
++# ---------------------------------------------------------------- cluster + identity guard
++if kind get clusters 2>/dev/null | grep -qx "${CLUSTER}"; then
++  [[ "${REUSE:-0}" == 1 ]] || { echo "BLOCKED: kind cluster ${CLUSTER} exists (REUSE=1 to reuse it)" >&2; exit 2; }
++  kind get kubeconfig --name "${CLUSTER}" >"${KUBECONFIG}"
++else
++  log "creating kind cluster ${CLUSTER} (${NODE_IMAGE%@*})"
++  kind create cluster --name "${CLUSTER}" --image "${NODE_IMAGE}" --kubeconfig "${KUBECONFIG}" --wait 180s >"${OUT}/kind-create.log" 2>&1 \
++    || { cat "${OUT}/kind-create.log"; echo "BLOCKED: kind create failed" >&2; exit 2; }
++fi
++server="$(kubectl config view --minify --context "${CTX}" -o jsonpath='{.clusters[0].cluster.server}')"
++[[ "${server}" =~ ^https://(127\.0\.0\.1|localhost): ]] || { echo "BLOCKED: ${CTX} server ${server} is not local" >&2; exit 2; }
++UID0="$(k get ns kube-system -o jsonpath='{.metadata.uid}')"
++[[ -n "${UID0}" ]] || { echo "BLOCKED: cannot read kube-system of ${CTX}" >&2; exit 2; }
++log "cluster ${CTX} server ${server} kube-system uid ${UID0} (k8s $(k get --raw /version | jq -r .gitVersion))"
++guard() { [[ "$(k get ns kube-system -o jsonpath='{.metadata.uid}')" == "${UID0}" ]] || { echo "STOP: kube-system UID of ${CTX} changed" >&2; exit 2; }; }
++cleanup() {
++  if [[ "${KEEP:-0}" == 1 ]]; then log "kept: KUBECONFIG=${KUBECONFIG} kubectl --context ${CTX} ..."; else kind delete cluster --name "${CLUSTER}" >/dev/null 2>&1 || true; fi
++}
++trap cleanup EXIT
++
++# ---------------------------------------------------------------- Kyverno + policies + namespaces
++guard
++helm repo add kyverno https://kyverno.github.io/kyverno/ --force-update >/dev/null 2>&1 || { echo "BLOCKED: cannot add the kyverno chart repo" >&2; exit 2; }
++# REUSE: a deployed Kyverno of the requested chart is kept as is. Any other existing release (failed, pending,
++# uninstalling, other version) stops the run: upgrading or uninstalling over a broken release runs Kyverno's hooks, which
++# time out on a loaded machine (2026-12-01). Start again from a fresh cluster instead.
++# `helm list` gives the chart as <name>-<version>; `helm status -o json` (Helm 3.20) has no .chart field.
++kstate="$(h -n kyverno list -a -o json 2>/dev/null | jq -r '.[] | select(.name == "kyverno") | "\(.status) \(.chart)"')"
++if [[ "${kstate}" == "deployed kyverno-${KYVERNO_CHART_VERSION}" ]]; then
++  log "Kyverno chart ${KYVERNO_CHART_VERSION} already deployed (REUSE)"
++elif [[ -n "${kstate}" ]]; then
++  echo "BLOCKED: Kyverno release is '${kstate}' (want 'deployed kyverno-${KYVERNO_CHART_VERSION}'): delete the cluster (kind delete cluster --name ${CLUSTER}) and run again" >&2
++  exit 2
++else
++  log "installing Kyverno chart ${KYVERNO_CHART_VERSION}"
++  h install kyverno kyverno/kyverno --version "${KYVERNO_CHART_VERSION}" -n kyverno --create-namespace --wait --timeout "${KYVERNO_TIMEOUT}" \
++    >"${OUT}/kyverno-install.log" 2>&1 || { tail -5 "${OUT}/kyverno-install.log"; echo "BLOCKED: Kyverno install failed" >&2; exit 2; }
++fi
++guard
++k apply -f "${POLICIES}" >"${OUT}/policies-apply.log" 2>&1 || { cat "${OUT}/policies-apply.log"; echo "FAILED: policies do not apply" >&2; exit 1; }
++k apply -f - >/dev/null <<EOF
++apiVersion: v1
++kind: Namespace
++metadata:
++  name: ${APP_NS}
++  labels:
++    app.kubernetes.io/part-of: k8s-deploy
++    pod-security.kubernetes.io/enforce: restricted
++    pod-security.kubernetes.io/enforce-version: v1.30
++    pod-security.kubernetes.io/warn: restricted
++    pod-security.kubernetes.io/audit: restricted
++---
++apiVersion: v1
++kind: Namespace
++metadata:
++  name: ${OTHER_NS}
++EOF
++# Every policy with admission enabled must have its webhook before the cases run.
++for _ in $(seq 1 60); do
++  notready="$(k get validatingpolicies.policies.kyverno.io -o json | jq -r '[.items[] | select((.spec.evaluation.admission.enabled | if . == null then true else . end) and ([.status.conditionStatus.conditions[]? | select(.type == "WebhookConfigured" and .status == "True")] | length) == 0) | .metadata.name] | join(" ")')"
++  [[ -z "${notready}" ]] && break
++  sleep 5
++done
++[[ -z "${notready}" ]] || { echo "FAILED: webhook not configured for: ${notready}" >&2; exit 1; }
++k get validatingpolicies.policies.kyverno.io -o json | jq -r '.items[] | "\(.metadata.name) admission=\(.spec.evaluation.admission.enabled | if . == null then true else . end) background=\(.spec.evaluation.background.enabled | if . == null then true else . end)"' >"${OUT}/policies.txt"
++result setup policies-ready PASS "$(wc -l <"${OUT}/policies.txt" | tr -d ' ') ValidatingPolicy, webhooks configured"
++
++# ---------------------------------------------------------------- 1. offline (the CI view) on the same cases
++expect_of() { yq -r '.metadata.annotations["policy-admission.kp/expect"]' "$1"; }
++for f in "${HERE}"/cases/negative/*.yaml "${HERE}"/cases/ci-only/*.yaml; do
++  want="$(expect_of "$f")"; name="$(basename "$f" .yaml)"
++  out="$(kyverno apply "${POLICIES}" --resource "$f" 2>&1)"
++  if grep -q "policy ${want} -> resource .* failed" <<<"${out}"; then result offline "${name}" PASS "fails ${want}"
++  else result offline "${name}" FAIL "expected ${want} to fail: $(grep -E '^pass:' <<<"${out}")"; fi
++done
++
++# ---------------------------------------------------------------- 2. negative cases at admission (server dry-run)
++for f in "${HERE}"/cases/negative/*.yaml; do
++  want="$(expect_of "$f")"; name="$(basename "$f" .yaml)"
++  guard
++  if out="$(k create --dry-run=server -f "$f" 2>&1)"; then result denied "${name}" FAIL "accepted, expected ${want}"
++  elif grep -q "Policy ${want} failed" <<<"${out}"; then result denied "${name}" PASS "${want}: $(grep -o "Policy ${want} failed: [^;]*" <<<"${out}" | head -1 | cut -c1-120)"
++  else result denied "${name}" FAIL "denied by something else: $(tail -1 <<<"${out}" | cut -c1-200)"; fi
++done
++
++# ---------------------------------------------------------------- 3. scope: no part-of label = app policies do not apply
++for f in "${HERE}"/cases/scope/*.yaml; do
++  name="$(basename "$f" .yaml)"; guard
++  if out="$(k create --dry-run=server -f "$f" 2>&1)"; then result scope "${name}" PASS "accepted in ${OTHER_NS}"
++  else result scope "${name}" FAIL "$(tail -1 <<<"${out}" | cut -c1-200)"; fi
++done
++# CI-only policy: denied offline (section 1), accepted at admission (evaluation.admission.enabled: false).
++for f in "${HERE}"/cases/ci-only/*.yaml; do
++  name="$(basename "$f" .yaml)"; guard
++  if out="$(k create --dry-run=server -f "$f" 2>&1)"; then result scope "ci-only-${name}" PASS "accepted at admission (CI-only policy)"
++  else result scope "ci-only-${name}" FAIL "$(tail -1 <<<"${out}" | cut -c1-200)"; fi
++done
++
++# ---------------------------------------------------------------- 4. positive cases: real chart renders of the examples
++install() { # release example
++  guard
++  h upgrade --install "$1" "${CHART}" -n "${APP_NS}" -f "${CHART}/examples/$2.yaml" -f "${HERE}/runnable/$2.yaml" \
++    --wait --wait-for-jobs --timeout 5m >"${OUT}/install-$1.log" 2>&1
++}
++pods_without_finalizers() { # label selector -> count of pods that still carry a finalizer
++  k -n "${APP_NS}" get pods -l "$1" -o json | jq '[.items[] | select((.metadata.finalizers // []) | length > 0)] | length'
++}
++
++if install pa-deploy 01-default && k -n "${APP_NS}" rollout status deploy/pa-deploy --timeout=120s >/dev/null 2>&1; then
++  result positive deployment PASS "examples/01-default Ready"
++else result positive deployment FAIL "$(tail -3 "${OUT}/install-pa-deploy.log" | tr '\n' ' ' | cut -c1-200)"; fi
++
++if install pa-sts 12-statefulset && k -n "${APP_NS}" rollout status sts/pa-sts --timeout=180s >/dev/null 2>&1; then
++  result positive statefulset PASS "examples/12-statefulset Ready, PVC $(k -n "${APP_NS}" get pvc -l app.kubernetes.io/instance=pa-sts -o jsonpath='{.items[*].status.phase}')"
++else result positive statefulset FAIL "$(tail -3 "${OUT}/install-pa-sts.log" | tr '\n' ' ' | cut -c1-200)"; fi
++
++if install pa-ds 13-daemonset && k -n "${APP_NS}" rollout status ds/pa-ds --timeout=120s >/dev/null 2>&1; then
++  result positive daemonset PASS "examples/13-daemonset Ready"
++else result positive daemonset FAIL "$(tail -3 "${OUT}/install-pa-ds.log" | tr '\n' ' ' | cut -c1-200)"; fi
++
++# Jobs: pre-install hook (migrate), post-install hook (seed), plain Job (reindex). Hooks must complete (helm waits) and
++# be deleted (hook-delete-policy hook-succeeded); every Job pod must lose its tracking finalizer (P-1 b); uninstall must
++# leave nothing behind.
++if install pa-jobs 07-jobs; then
++  k -n "${APP_NS}" wait --for=condition=complete job/pa-jobs-reindex --timeout=180s >/dev/null 2>&1; c=$?
++  sleep 5
++  left="$(pods_without_finalizers app.kubernetes.io/instance=pa-jobs)"
++  hooks="$(k -n "${APP_NS}" get job pa-jobs-migrate pa-jobs-seed -o name 2>/dev/null | wc -l | tr -d ' ')"
++  if [[ $c == 0 && "${left}" == 0 && "${hooks}" == 0 ]]; then result positive job-complete PASS "migrate+seed hooks completed and deleted, reindex Complete, 0 pod with finalizer"
++  else result positive job-complete FAIL "reindex complete rc=${c}, pods with finalizer=${left}, hooks left=${hooks}"; fi
++  guard
++  h uninstall pa-jobs -n "${APP_NS}" --wait --timeout 2m >"${OUT}/uninstall-pa-jobs.log" 2>&1
++  k -n "${APP_NS}" wait --for=delete pod -l app.kubernetes.io/instance=pa-jobs --timeout=120s >/dev/null 2>&1
++  rest="$(k -n "${APP_NS}" get job,pod -l app.kubernetes.io/instance=pa-jobs -o name 2>/dev/null | wc -l | tr -d ' ')"
++  if [[ "${rest}" == 0 ]]; then result positive job-cleanup PASS "uninstall left no Job or Pod"; else result positive job-cleanup FAIL "${rest} object(s) left"; fi
++else
++  result positive job-complete FAIL "$(tail -3 "${OUT}/install-pa-jobs.log" | tr '\n' ' ' | cut -c1-200)"
++fi
++
++# CronJob: `report` fires every minute; one run must reach Complete and its pod lose the tracking finalizer.
++if install pa-cron 06-cronjobs; then
++  job=""
++  for _ in $(seq 1 30); do
++    job="$(k -n "${APP_NS}" get jobs -o json | jq -r '[.items[] | select(.metadata.ownerReferences[0].name == "pa-cron-report")][0].metadata.name // ""')"
++    [[ -n "${job}" ]] && break; sleep 6
++  done
++  if [[ -n "${job}" ]] && k -n "${APP_NS}" wait --for=condition=complete "job/${job}" --timeout=120s >/dev/null 2>&1; then
++    sleep 5
++    left="$(pods_without_finalizers "batch.kubernetes.io/job-name=${job}")"
++    if [[ "${left}" == 0 ]]; then result positive cronjob PASS "job ${job} Complete, finalizer removed"
++    else result positive cronjob FAIL "job ${job} Complete but ${left} pod(s) keep a finalizer"; fi
++  else result positive cronjob FAIL "no completed run of pa-cron-report (job='${job}')"; fi
++else result positive cronjob FAIL "$(tail -3 "${OUT}/install-pa-cron.log" | tr '\n' ' ' | cut -c1-200)"; fi
++
++# Rolling update through helm (new ReplicaSet, controller-created Pods), then scale up and down.
++guard
++if h upgrade pa-deploy "${CHART}" -n "${APP_NS}" -f "${CHART}/examples/01-default.yaml" -f "${HERE}/runnable/01-default.yaml" \
++     --set-string env.ROLL=2 --wait --timeout 5m >"${OUT}/upgrade-pa-deploy.log" 2>&1 \
++   && k -n "${APP_NS}" rollout status deploy/pa-deploy --timeout=120s >/dev/null 2>&1 \
++   && [[ "$(k -n "${APP_NS}" get rs -l app.kubernetes.io/instance=pa-deploy -o name | wc -l | tr -d ' ')" -ge 2 ]]; then
++  result positive rolling-update PASS "new ReplicaSet rolled out"
++else result positive rolling-update FAIL "$(tail -3 "${OUT}/upgrade-pa-deploy.log" | tr '\n' ' ' | cut -c1-200)"; fi
++guard
++if k -n "${APP_NS}" scale deploy/pa-deploy --replicas=3 >/dev/null 2>&1 && k -n "${APP_NS}" rollout status deploy/pa-deploy --timeout=120s >/dev/null 2>&1 \
++   && [[ "$(k -n "${APP_NS}" get deploy pa-deploy -o jsonpath='{.status.readyReplicas}')" == 3 ]] \
++   && k -n "${APP_NS}" scale deploy/pa-deploy --replicas=1 >/dev/null 2>&1 \
++   && k -n "${APP_NS}" wait --for=jsonpath='{.status.replicas}'=1 deploy/pa-deploy --timeout=120s >/dev/null 2>&1; then
++  result positive scale PASS "1 -> 3 Ready -> 1"
++else result positive scale FAIL "scale 3/1 did not converge"; fi
++# UPDATE of a scheduled Pod (it has spec.nodeName): must be accepted (P-1 b).
++pod="$(k -n "${APP_NS}" get pod -l app.kubernetes.io/instance=pa-deploy -o jsonpath='{.items[0].metadata.name}')"
++guard
++if out="$(k -n "${APP_NS}" label pod "${pod}" policy-admission=updated --overwrite 2>&1)"; then result positive pod-update PASS "label on scheduled pod ${pod} accepted"
++else result positive pod-update FAIL "$(tail -1 <<<"${out}" | cut -c1-200)"; fi
++
++# ---------------------------------------------------------------- summary
++echo
++log "results: ${RES}"
++if [[ ${fails} -gt 0 ]]; then echo "FAILED: ${fails} case(s)"; exit 1; fi
++echo "ALL CASES PASSED ($(wc -l <"${RES}" | tr -d ' '))"
+diff -ruN snapshots-p/P1/policy-admission/runnable/01-default.yaml snapshots-p/P2/policy-admission/runnable/01-default.yaml
+--- snapshots-p/P1/policy-admission/runnable/01-default.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/runnable/01-default.yaml	2026-12-01 14:48:59
+@@ -0,0 +1,7 @@
++# Overlay on examples/01-default.yaml: only what makes the example run on a test cluster (public image that serves the
++# probe). Everything the platform policies judge (resources, probe presence, image pinning) comes from the example.
++image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
++deployment:
++  args: ["--port=8080"]
++  readinessProbe:
++    httpGet: {path: /readyz}
+diff -ruN snapshots-p/P1/policy-admission/runnable/06-cronjobs.yaml snapshots-p/P2/policy-admission/runnable/06-cronjobs.yaml
+--- snapshots-p/P1/policy-admission/runnable/06-cronjobs.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/runnable/06-cronjobs.yaml	2026-12-01 14:48:59
+@@ -0,0 +1,9 @@
++# Overlay on examples/06-cronjobs.yaml: runnable image and commands; `report` fires every minute so the test sees a run.
++cronJobs:
++  cleanup:
++    image: {repository: busybox, tag: "1.37.0"}
++    command: ["sh", "-c", "echo cleanup"]
++  report:
++    image: {repository: busybox, tag: "1.37.0"}
++    command: ["sh", "-c", "echo report"]
++    schedule: "* * * * *"
+diff -ruN snapshots-p/P1/policy-admission/runnable/07-jobs.yaml snapshots-p/P2/policy-admission/runnable/07-jobs.yaml
+--- snapshots-p/P1/policy-admission/runnable/07-jobs.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/runnable/07-jobs.yaml	2026-12-01 14:48:59
+@@ -0,0 +1,17 @@
++# Overlay on examples/07-jobs.yaml: runnable images and commands; migrate's Secret (envFrom) does not exist here.
++image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
++deployment:
++  args: ["--port=8080"]
++  readinessProbe:
++    httpGet: {path: /readyz}
++jobs:
++  migrate:
++    image: {repository: busybox, tag: "1.37.0"}
++    command: ["sh", "-c", "echo migrate"]
++    envFrom: []
++  seed:
++    image: {repository: busybox, tag: "1.37.0"}
++    command: ["sh", "-c", "echo seed"]
++  reindex:
++    image: {repository: busybox, tag: "1.37.0"}
++    command: ["sh", "-c", "echo reindex"]
+diff -ruN snapshots-p/P1/policy-admission/runnable/12-statefulset.yaml snapshots-p/P2/policy-admission/runnable/12-statefulset.yaml
+--- snapshots-p/P1/policy-admission/runnable/12-statefulset.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/runnable/12-statefulset.yaml	2026-12-01 14:48:59
+@@ -0,0 +1,18 @@
++# Overlay on examples/12-statefulset.yaml: runnable image, 2 small replicas, 64Mi claims (kind local-path).
++image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
++deployment:
++  replicas: 2
++  args: ["--port=8080"]
++  resources:
++    requests: {cpu: 10m, memory: 32Mi}
++    limits: {memory: 128Mi}
++  readinessProbe:
++    httpGet: {path: /readyz}
++  volumeClaimTemplates:
++    - metadata:
++        name: data
++      spec:
++        accessModes: [ReadWriteOnce]
++        resources:
++          requests:
++            storage: 64Mi
+diff -ruN snapshots-p/P1/policy-admission/runnable/13-daemonset.yaml snapshots-p/P2/policy-admission/runnable/13-daemonset.yaml
+--- snapshots-p/P1/policy-admission/runnable/13-daemonset.yaml	1970-01-01 08:00:00
++++ snapshots-p/P2/policy-admission/runnable/13-daemonset.yaml	2026-12-01 14:48:59
+@@ -0,0 +1,6 @@
++# Overlay on examples/13-daemonset.yaml: runnable image; the example's exec probe calls its own binary, replaced by `true`.
++image: {repository: ghcr.io/stefanprodan/podinfo, tag: "6.9.2"}
++deployment:
++  readinessProbe:
++    exec:
++      command: ["true"]

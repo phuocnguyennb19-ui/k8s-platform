@@ -1,0 +1,153 @@
+diff -ruN a/charts/universal-app/CHANGELOG.md b/charts/universal-app/CHANGELOG.md
+--- a/charts/universal-app/CHANGELOG.md
++++ b/charts/universal-app/CHANGELOG.md
+@@ -93,6 +93,17 @@
+    - **Fix**: expose through the chart's `service` (`type: LoadBalancer`/`NodePort`), `ingress` or `httpRoute`; never
+      `externalIPs`.
+ 
++### Deprecated
++
++- `SecretStore` (external-secrets.io) in `extraObjects` of an application release (`app` mode), and a `ServiceAccount` in
++  `extraObjects` with a cloud workload identity annotation (`eks.amazonaws.com/role-arn`, `iam.gke.io/gcp-service-account`,
++  `azure.workload.identity/client-id`). Both still render in 2.x; `helm install/upgrade` prints a DEPRECATED notice
++  (NOTES, not part of the manifests). Roadmap: the platform provisions secret stores (a ClusterSecretStore, or a
++  SecretStore per application namespace) and workload identity per environment; applications declare only
++  `ExternalSecret`. The removal is a later major version, after the platform side exists (followup #9 of the release review).
++  - **Who**: `orders-api` (k8s-deploy, every env) renders both.
++  - **Self-check**: the NOTES of `helm upgrade`, or `helm template` of the chart with the NOTES trick in `tests/validate.sh`.
++
+ ### Added
+ 
+ - `platform.extraObjects.mode` (`app` | `infrastructure`, default `app`). Not rendered.
+@@ -100,7 +111,7 @@
+ - `platform.checksumSalt` (string, at least 16 characters, no default): salts the `checksum/secret` pod annotation, which
+   1.4.1 computed as an unsalted sha256 of the `secret` block. Never rendered. Unset: the 1.4.1 hash is kept (no rollout
+   on upgrade) and the install NOTES print a warning. Setting or changing it rolls every pod that uses the chart Secret once.
+-- `templates/NOTES.txt` (the checksumSalt warning), `docs/upgrade-2.0.md`.
++- `templates/NOTES.txt` (the checksumSalt warning and the deprecation notices), `docs/upgrade-2.0.md`.
+ 
+ ### Changed
+ 
+diff -ruN a/charts/universal-app/README.md b/charts/universal-app/README.md
+--- a/charts/universal-app/README.md
++++ b/charts/universal-app/README.md
+@@ -255,7 +255,9 @@
+ policies, `CustomResourceDefinition`, cluster-scoped kinds, and kinds not listed (custom resources that create pods, such
+ as KEDA `ScaledJob` or Argo `Rollout`, included). Refused in both modes: `Pod`, `PodTemplate`, `ReplicationController`,
+ `ReplicaSet`, `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `CronJob`, and `Secret`s of type
+-`kubernetes.io/service-account-token`, and Services with `spec.externalIPs` (CVE-2020-8554). The `infrastructure` mode exists for the platform's object-carrier releases
++`kubernetes.io/service-account-token`, and Services with `spec.externalIPs` (CVE-2020-8554). Deprecated in `app` mode (rendered, with a
++NOTES notice): `SecretStore`, and `ServiceAccount`s with a cloud workload identity annotation; the platform will provide
++both. The `infrastructure` mode exists for the platform's object-carrier releases
+ (`namespaces-*`, `platform-rbac`, `platform-vap`, `cluster-issuers`): their helmfile sets it; application values never do
+ (the platform helmfiles refuse a `platform` key in application values).
+ 
+diff -ruN a/charts/universal-app/docs/upgrade-2.0.md b/charts/universal-app/docs/upgrade-2.0.md
+--- a/charts/universal-app/docs/upgrade-2.0.md
++++ b/charts/universal-app/docs/upgrade-2.0.md
+@@ -23,6 +23,15 @@
+ - `<repo>--02-pin-2.0.0-dev-staging.patch`: `appChart.version` 1.4.1 → 2.0.0 in `environments/dev.yaml` and
+   `environments/staging.yaml`. Prod is not included.
+ 
++## Deprecations (still rendered in 2.x)
++
++| What | Where | Replacement (roadmap) |
++|---|---|---|
++| `SecretStore` in `extraObjects` of an application release | `orders-api` (k8s-deploy, all envs) | a ClusterSecretStore or per-namespace SecretStore provisioned by the platform; the app keeps only `ExternalSecret` |
++| `ServiceAccount` in `extraObjects` with `eks.amazonaws.com/role-arn` (or the GKE/Azure equivalent) | `orders-api` (k8s-deploy, all envs) | workload identity provisioned and bound by the platform per environment |
++
++`helm upgrade` prints a DEPRECATED notice for each; nothing changes in the manifests. Removal waits for the platform side.
++
+ ## Also refused since 2.0.0: externalIPs and Service types
+ 
+ `externalIPs` fails on every Service of the chart and in `extraObjects` (both modes); in the `app` mode a Service in
+diff -ruN a/charts/universal-app/templates/NOTES.txt b/charts/universal-app/templates/NOTES.txt
+--- a/charts/universal-app/templates/NOTES.txt
++++ b/charts/universal-app/templates/NOTES.txt
+@@ -3,3 +3,25 @@
+ `secret` values, readable by anyone who can read pods in {{ include "universal-app.namespace" . }}. Set platform.checksumSalt
+ from an encrypted per-environment file (setting it rolls the pods that use the chart Secret once).
+ {{- end }}
++{{- /* Deprecations of 2.0.0 (D65): in app mode, secret stores and cloud workload identity move to the platform layer. */}}
++{{- if eq (toString (dig "extraObjects" "mode" "app" (.Values.platform | default dict))) "app" }}
++{{- $identityKeys := list "eks.amazonaws.com/role-arn" "iam.gke.io/gcp-service-account" "azure.workload.identity/client-id" }}
++{{- $stores := list }}{{ $identities := list }}
++{{- range $o := include "universal-app.extraObjectsJson" . | fromJsonArray }}
++{{- $api := toString (dig "apiVersion" "" $o) }}
++{{- if and (eq (toString $o.kind) "SecretStore") (hasPrefix "external-secrets.io/" $api) }}{{ $stores = append $stores (dig "metadata" "name" "" $o) }}{{ end }}
++{{- if eq (toString $o.kind) "ServiceAccount" }}
++{{- range $k, $_ := (dig "metadata" "annotations" dict $o) }}{{ if has $k $identityKeys }}{{ $identities = append $identities (printf "%s (%s)" (dig "metadata" "name" "" $o) $k) }}{{ end }}{{ end }}
++{{- end }}
++{{- end }}
++{{- with $stores }}
++DEPRECATED: extraObjects renders SecretStore {{ join ", " . }}. Secret stores move to the platform layer (a ClusterSecretStore
++or SecretStore provisioned by the platform per environment); applications will only declare ExternalSecret. SecretStore
++still renders in 2.x; see docs/upgrade-2.0.md "Deprecations".
++{{- end }}
++{{- with $identities }}
++DEPRECATED: extraObjects renders ServiceAccount {{ join ", " . }} with a cloud workload identity annotation. Workload
++identity moves to the platform layer (identity provisioned and bound by the platform); it still renders in 2.x; see
++docs/upgrade-2.0.md "Deprecations".
++{{- end }}
++{{- end }}
+diff -ruN a/charts/universal-app/templates/_helpers.tpl b/charts/universal-app/templates/_helpers.tpl
+--- a/charts/universal-app/templates/_helpers.tpl
++++ b/charts/universal-app/templates/_helpers.tpl
+@@ -137,6 +137,22 @@
+ {{- end -}}
+ {{- end -}}
+ 
++{{/* JSON list of the objects extraObjects renders (after tpl; List items flattened). Read by NOTES.txt only, so the
++     deprecation notices there never change the manifests; templates/extra-objects.yaml does its own checks. */}}
++{{- define "universal-app.extraObjectsJson" -}}
++{{- $objs := list -}}
++{{- range $item := .Values.extraObjects -}}
++{{- $rendered := tpl (ternary $item (toYaml $item) (kindIs "string" $item)) $ -}}
++{{- range $doc := regexSplit "(?m)^---[ \t]*$" $rendered -1 -}}
++{{- $obj := fromYaml $doc -}}
++{{- if and $obj (not (hasKey $obj "Error")) -}}
++{{- if eq (toString $obj.kind) "List" }}{{ $objs = concat $objs ($obj.items | default list) }}{{ else }}{{ $objs = append $objs $obj }}{{ end -}}
++{{- end -}}
++{{- end -}}
++{{- end -}}
++{{- toJson $objs -}}
++{{- end -}}
++
+ {{/* dict: image (merged image values), global */}}
+ {{- define "universal-app.image" -}}
+ {{- $img := .image -}}
+diff -ruN a/charts/universal-app/tests/validate.sh b/charts/universal-app/tests/validate.sh
+--- a/charts/universal-app/tests/validate.sh
++++ b/charts/universal-app/tests/validate.sh
+@@ -384,6 +384,31 @@
+   expect_render "extraObjects Service NodePort (infra)" "$svc_type" "NodePort/-"     --set platform.extraObjects.mode=infrastructure --set-json "$(svc_eo '"type":"NodePort",')"
+   expect_render "chart Service LoadBalancer unchanged"  'select(.kind == "Service") | .spec.type + "/" + (.spec | has("externalIPs") | tostring)' "LoadBalancer/false" --set service.enabled=true --set service.type=LoadBalancer
+ 
++  # 2.0.0 P2: NOTES.txt (not part of the manifests) rendered through a copy of the chart: deprecations and the salt warning.
++  notes_of() { # helm-args... -> rendered NOTES text
++    local c="$OUT/notes-chart"
++    if [[ ! -d "$c" ]]; then
++      cp -R "$CHART_DIR" "$c"; cp "$CHART_DIR/templates/NOTES.txt" "$c/notes.txt"
++      printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: notes-check}\ndata:\n  notes: {{ tpl (.Files.Get "notes.txt") . | quote }}\n' >"$c/templates/zz-notes-check.yaml"
++    fi
++    helm template demo "$c" --show-only templates/zz-notes-check.yaml "$@" 2>&1 | yq -r '.data.notes'
++  }
++  expect_notes() { # label pattern want(yes|no) helm-args...
++    local label="$1" pattern="$2" want="$3" got=no; shift 3
++    if notes_of "$@" | grep -q -- "$pattern"; then got=yes; fi
++    if [[ "$got" == "$want" ]]; then pass "$label"; else fail "$label (pattern '$pattern' present=$got, want $want)"; fi
++  }
++  STORE='extraObjects=[{"apiVersion":"external-secrets.io/v1","kind":"SecretStore","metadata":{"name":"store"}}]'
++  IRSA='extraObjects=[{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"sa","annotations":{"eks.amazonaws.com/role-arn":"arn:aws:iam::000000000000:role/CHANGEME"}}}]'
++  expect_notes "NOTES: SecretStore deprecation (app)"        "DEPRECATED: extraObjects renders SecretStore store" yes --set-json "$STORE"
++  expect_notes "NOTES: no SecretStore notice (infra mode)"   "DEPRECATED"                                        no  --set-json "$STORE" --set platform.extraObjects.mode=infrastructure
++  expect_notes "NOTES: identity deprecation (IRSA)"          "ServiceAccount sa (eks.amazonaws.com/role-arn)"     yes --set-json "$IRSA"
++  expect_notes "NOTES: identity deprecation (GKE)"           "ServiceAccount sa (iam.gke.io/gcp-service-account)" yes --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"sa","annotations":{"iam.gke.io/gcp-service-account":"x@y.iam.gserviceaccount.com"}}}]'
++  expect_notes "NOTES: plain ServiceAccount, no notice"      "DEPRECATED"                                        no  --set-json 'extraObjects=[{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"sa"}}]'
++  expect_notes "NOTES: salt warning without salt"            "platform.checksumSalt is not set"                  yes --set secret.enabled=true
++  expect_notes "NOTES: no salt warning with salt"            "platform.checksumSalt is not set"                  no  --set secret.enabled=true --set platform.checksumSalt=CHANGEME-placeholder-salt-0001
++  expect_render "NOTES never in the manifests"               '[select(.data.notes != null)] | length' "0" --set-json "$STORE"
++
+   # Every optional resource renders only when its own switch is on (one object each, nothing else needed).
+   toggle() { # label kind expected-count helm-args...
+     local label="$1" kind="$2" want="$3"; shift 3

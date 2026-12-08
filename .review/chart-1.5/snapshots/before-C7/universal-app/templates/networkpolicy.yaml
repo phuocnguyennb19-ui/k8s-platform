@@ -1,0 +1,54 @@
+{{- $np := .Values.networkPolicy }}
+{{- if $np.enabled }}
+{{- include "universal-app.requireApi" (dict "root" $ "api" "networking.k8s.io/v1" "what" "networkPolicy") }}
+{{- $types := $np.policyTypes | default (list "Ingress" "Egress") }}
+{{- $egress := $np.egress | default list }}
+{{- if and $np.allowDNS (has "Egress" $types) }}
+{{- $egress = prepend $egress (dict "ports" (list (dict "protocol" "UDP" "port" 53) (dict "protocol" "TCP" "port" 53))) }}
+{{- end }}
+{{- /* pre-install/pre-upgrade Jobs run before the main policy exists (it is a normal release object). In a namespace with
+       default-deny the first install's Job would get no traffic but DNS (F1/AUD-05). The same rules are rendered as a
+       hook that runs just before the earliest such Job and is deleted once every hook of the phase has succeeded. */}}
+{{- $phases := list }}
+{{- $minWeight := 0 }}
+{{- range $key := keys (.Values.jobs | default dict) | sortAlpha }}
+{{- $j := get $.Values.jobs $key | default dict }}
+{{- if dig "enabled" true $j }}
+{{- $own := list }}
+{{- range $h := splitList "," ($j.hook | default "") }}
+{{- if has (trim $h) (list "pre-install" "pre-upgrade") }}{{ $own = append $own (trim $h) }}{{ end }}
+{{- end }}
+{{- if $own }}
+{{- $w := atoi (toString ($j.hookWeight | default 0)) }}
+{{- if or (not $phases) (lt $w $minWeight) }}{{ $minWeight = $w }}{{ end }}
+{{- $phases = concat $phases $own }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $policies := list (dict "name" (include "universal-app.fullname" .) "component" "" "annotations" $np.annotations) }}
+{{- if $phases }}
+{{- $hookAnn := dict "helm.sh/hook" (join "," (uniq $phases | sortAlpha)) "helm.sh/hook-weight" (toString (sub $minWeight 1)) "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+{{- $policies = append $policies (dict "name" (include "universal-app.resourceName" (dict "root" $ "suffix" "hooks")) "component" "hooks" "annotations" (merge $hookAnn ($np.annotations | default dict))) }}
+{{- end }}
+{{- range $policies }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "universal-app.metadata" (dict "root" $ "name" .name "component" .component "labels" $np.labels "annotations" .annotations) | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "universal-app.selectorLabels" (dict "root" $) | nindent 6 }}
+  policyTypes:
+    {{- toYaml $types | nindent 4 }}
+  {{- with $np.ingress }}
+  ingress:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $egress }}
+  egress:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

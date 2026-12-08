@@ -1,0 +1,25 @@
+# Ranh giới namespace của k8s-platform-service (helmfile.yaml.gotmpl đọc file này; vi phạm → fail khi parse).
+#   owned       namespace repo này SỞ HỮU. Mọi service phải deploy vào một namespace có tên ở đây (khai báo trước,
+#               qua review) → k8s-deploy liệt kê cùng danh sách trong policies/namespaces.yaml (forbidden.k8s-platform-service).
+#   system      namespace hệ thống: không service nào được deploy vào.
+#   forbidden   namespace do repo khác sở hữu (đồng bộ với k8s-cluster-infra namespaces/<env>.yaml).
+#   releaseHome namespace chứa Helm release namespaces-services.
+# Ranh giới thật trên cluster là RBAC của role deploy k8s-platform-service (bước 6b, cần duyệt).
+owned: []
+system:
+  - default
+  - kube-node-lease
+  - kube-public
+  - kube-system
+forbidden:
+  k8s-cluster-infra:
+    - cert-manager
+    - external-dns
+    - external-secrets
+    - ingress-nginx
+    - monitoring
+  platform-bootstrap:
+    - helmfile-infra
+    - helmfile-apps
+    - helmfile-platform-services
+releaseHome: helmfile-platform-services

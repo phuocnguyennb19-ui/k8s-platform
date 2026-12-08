@@ -1,0 +1,36 @@
+diff -ruN a/tests/second-layer/cases/vap/n-namespace-own-label-no-psa.yaml b/tests/second-layer/cases/vap/n-namespace-own-label-no-psa.yaml
+--- a/tests/second-layer/cases/vap/n-namespace-own-label-no-psa.yaml	1970-01-01 08:00:00
++++ b/tests/second-layer/cases/vap/n-namespace-own-label-no-psa.yaml	2026-12-01 16:07:39
+@@ -0,0 +1,5 @@
++apiVersion: v1
++kind: Namespace
++metadata:
++  name: orders-extra
++  labels: {app.kubernetes.io/part-of: k8s-deploy}
+diff -ruN a/tests/second-layer/cases/vap/p-namespace-own-label.yaml b/tests/second-layer/cases/vap/p-namespace-own-label.yaml
+--- a/tests/second-layer/cases/vap/p-namespace-own-label.yaml	2026-12-01 16:07:39
++++ b/tests/second-layer/cases/vap/p-namespace-own-label.yaml	2026-12-01 16:07:39
+@@ -2,4 +2,9 @@
+ kind: Namespace
+ metadata:
+   name: orders-extra
+-  labels: {app.kubernetes.io/part-of: k8s-deploy}
++  labels:
++    app.kubernetes.io/part-of: k8s-deploy
++    pod-security.kubernetes.io/enforce: restricted
++    pod-security.kubernetes.io/enforce-version: v1.30
++    pod-security.kubernetes.io/audit: restricted
++    pod-security.kubernetes.io/warn: restricted
+diff -ruN a/tests/second-layer/cases-vap.tsv b/tests/second-layer/cases-vap.tsv
+--- a/tests/second-layer/cases-vap.tsv	2026-12-01 16:07:39
++++ b/tests/second-layer/cases-vap.tsv	2026-12-01 16:07:39
+@@ -8,7 +8,8 @@
+ V-N-CLUSTERISSUER	n-clusterissuer.yaml	fail	kp-boundary-k8s-deploy: cluster-scoped write (ClusterIssuer)
+ V-N-NS-UNLABELLED	n-namespace-unlabelled.yaml	fail	kp-boundary-k8s-deploy: Namespace without app.kubernetes.io/part-of=k8s-deploy
+ V-N-NS-OTHER-REPO	n-namespace-other-repo.yaml	fail	kp-boundary-k8s-deploy: Namespace labelled for another repo
+-V-P-NS-OWN	p-namespace-own-label.yaml	pass	residual: a Namespace labelled part-of=k8s-deploy is allowed (what namespaces-apps creates; kp-pod-security covers its pods)
++V-P-NS-OWN	p-namespace-own-label.yaml	pass	a Namespace labelled part-of=k8s-deploy with the platform PSA profile (what namespaces-apps renders) is allowed
++V-N-NS-OWN-NO-PSA	n-namespace-own-label-no-psa.yaml	fail	FU-15: part-of=k8s-deploy without the PSA profile (restricted) is refused
+ V-N-RB-KUBE-SYSTEM	n-rolebinding-kube-system.yaml	fail	kp-boundary-k8s-deploy: write outside namespaces labelled part-of=k8s-deploy
+ V-P-RB-OWN	p-rolebinding-own-namespace.yaml	pass	RoleBinding to kp-app-writer in an own namespace (what namespaces-apps renders)
+ V-N-CM-INFRA-NS	n-configmap-infra-namespace.yaml	fail	kp-boundary-k8s-deploy: namespaced write in an infra namespace
